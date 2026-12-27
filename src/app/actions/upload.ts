@@ -7,6 +7,7 @@ import { recordAuditLog } from "@/lib/audit";
 import {
   ALLOWED_IMAGE_TYPES,
   COVER_PREFIX,
+  getBlobTokenOverride,
   isBlobConfigured,
   MAX_UPLOAD_SIZE,
   NOT_CONFIGURED_ERROR,
@@ -43,6 +44,7 @@ export async function uploadCoverImage(
   }
 
   const filename = `${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`;
+  const tokenOption = getBlobTokenOverride();
 
   try {
     const blob = await put(
@@ -52,6 +54,7 @@ export async function uploadCoverImage(
         access: "public",
         contentType: file.type,
         addRandomSuffix: false,
+        ...tokenOption,
       },
     );
 

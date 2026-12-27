@@ -6,6 +6,7 @@ import { serializeUser } from "@/lib/api/serialize";
 import {
   ALLOWED_IMAGE_TYPES,
   AVATAR_PREFIX,
+  getBlobTokenOverride,
   isBlobConfigured,
   isManagedBlobUrl,
   MAX_UPLOAD_SIZE,
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
 
   const filename = `${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`;
   const previousImage = user.image;
+  const tokenOption = getBlobTokenOverride();
 
   try {
     const blob = await put(
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
         access: "public",
         contentType: file.type,
         addRandomSuffix: false,
+        ...tokenOption,
       },
     );
 
@@ -62,7 +65,7 @@ export async function POST(request: Request) {
     });
 
     if (isManagedBlobUrl(previousImage) && previousImage !== blob.url) {
-      await del(previousImage as string).catch((error) => {
+      await (tokenOption ? del(previousImage as string, tokenOption) : del(previousImage as string)).catch((error) => {
         console.error("Failed to delete old avatar blob:", error);
       });
     }

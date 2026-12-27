@@ -167,7 +167,7 @@ npm run dev
 | `OPENAI_API_KEY` | 可选 | AI 摘要功能；未配置时自动摘要会退回到截取正文 |
 | `RESEND_API_KEY` | 生产建议 | 找回密码邮件；未配置时开发环境将邮件内容（含重置链接）打印到控制台 |
 | `EMAIL_FROM` | 可选 | 发件人地址，默认 `墨栈 InkStack <onboarding@resend.dev>`，生产需在 Resend 验证域名 |
-| `BLOB_READ_WRITE_TOKEN` | 封面上传需要 | Vercel Blob 读写 token；在 Vercel 创建 Blob Store 并关联项目后自动注入 |
+| `BLOB_READ_WRITE_TOKEN` | 封面/头像上传需要 | Vercel Blob 读写 token；在 Vercel 创建 Blob Store 并关联项目后自动注入（本地开发需手动写入 `.env.local`）。若只有带后缀的 `BLOB_READ_WRITE_TOKEN*` 变量（如 `BLOB_READ_WRITE_TOKEN_2`），也会自动识别；想固定使用某个 Store 时建议手动添加精确名称的变量 |
 
 ## 常用脚本
 

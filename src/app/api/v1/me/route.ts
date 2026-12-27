@@ -3,7 +3,7 @@ import { del } from "@vercel/blob";
 import { db } from "@/lib/db";
 import { getApiUser, unauthorizedResponse } from "@/lib/api/client-auth";
 import { serializeUser } from "@/lib/api/serialize";
-import { isBlobConfigured, isManagedBlobUrl } from "@/lib/storage";
+import { getBlobTokenOverride, isBlobConfigured, isManagedBlobUrl } from "@/lib/storage";
 
 const bodySchema = z.object({
   name: z
@@ -69,7 +69,8 @@ export async function DELETE(request: Request) {
     }
 
     if (isManagedBlobUrl(user.image) && isBlobConfigured()) {
-      await del(user.image as string).catch((error) => {
+      const tokenOption = getBlobTokenOverride();
+      await (tokenOption ? del(user.image as string, tokenOption) : del(user.image as string)).catch((error) => {
         console.error("Failed to delete avatar blob:", error);
       });
     }
