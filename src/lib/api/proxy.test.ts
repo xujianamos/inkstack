@@ -56,6 +56,66 @@ describe("handleProxyImage", () => {
     });
     expect((await handleProxyImage(OK_URL, boom as unknown as typeof fetch)).status).toBe(502);
   });
+
+  it("returns 502 when the response body fails while reading", async () => {
+    const brokenBody = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("stream aborted"));
+            },
+          }),
+          { status: 200, headers: { "content-type": "image/png" } },
+        ),
+    );
+    const res = await handleProxyImage(OK_URL, brokenBody as unknown as typeof fetch);
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toEqual({ error: "图片获取失败" });
+  });
+
+  it("rejects oversized content-length before reading the body", async () => {
+    const oversized = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1]), {
+          status: 200,
+          headers: {
+            "content-type": "image/png",
+            "content-length": String(5 * 1024 * 1024 + 1),
+          },
+        }),
+    );
+    const res = await handleProxyImage(OK_URL, oversized as unknown as typeof fetch);
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toEqual({ error: "图片过大" });
+  });
+
+  it("stops reading streamed bodies once they exceed 5MB", async () => {
+    let pulls = 0;
+    const streamed = vi.fn(async () => {
+      const chunk = new Uint8Array(1024 * 1024);
+      const body = new ReadableStream({
+        pull(controller) {
+          pulls++;
+          if (pulls > 50) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(chunk);
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "image/png" } });
+    });
+    const res = await handleProxyImage(OK_URL, streamed as unknown as typeof fetch);
+    expect(res.status).toBe(502);
+    expect(pulls).toBeLessThan(10);
+  });
+
+  it("adds a sandbox CSP header to image responses", async () => {
+    const fetchImpl = vi.fn(async () => imageResponse());
+    const res = await handleProxyImage(OK_URL, fetchImpl as unknown as typeof fetch);
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+  });
 });
 
 describe("GET /api/v1/images", () => {
