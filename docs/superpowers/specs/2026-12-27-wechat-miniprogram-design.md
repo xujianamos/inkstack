@@ -35,7 +35,7 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
 ## 3. 约束与前提
 
 1. **域名与备案**：微信小程序 request 合法域名必须是 HTTPS（无端口）且（大陆主体）完成 ICP 备案。Vercel 自带的 `*.vercel.app` 无法备案，因此需要把已备案的自有域名绑定到 Vercel，并在微信公众平台配置为 request 合法域名。
-2. **图片**：封面图、头像、正文图片来自 Vercel Blob（`*.public.blob.vercel-storage.com`）、GitHub 头像（`avatars.githubusercontent.com`）以及站点自身域名（seed 数据中存在相对路径 `/images/cover-*.svg`、`/images/avatar-*.svg`）。接口返回的图片地址需归一化为**绝对 URL**：以 `/` 开头的相对路径拼上 `NEXT_PUBLIC_APP_URL`（该变量已存在于 `.env.example`），未配置时原样返回，由小程序端用 API base 拼接。微信合法域名校验是否拦截外部图片域名存在不确定性，图片是否经主站域名代理见第 5.5 节（方案确认后补写）。
+2. **图片**：封面图、头像、正文图片来自 Vercel Blob（`*.public.blob.vercel-storage.com`）、GitHub 头像（`avatars.githubusercontent.com`）以及站点自身域名（seed 数据中存在相对路径 `/images/cover-*.svg`、`/images/avatar-*.svg`）。由于外部图片域名无法 ICP 备案、可能被微信合法域名校验拦截，**已确定采用主站同域图片代理**：白名单主机上的图片统一经 `GET /api/v1/images?url=...` 从已备案域名提供（见第 5.5 节）。以 `/` 开头的相对路径拼上 `NEXT_PUBLIC_APP_URL`（该变量已存在于 `.env.example`）变为绝对 URL；未配置时原样返回，由小程序端用 API base 拼接。
 3. **正文是 Markdown/MDX 混合内容**：数据库 `Post.content` 存放原始 Markdown，且使用了 MDX 自定义组件（seed 数据里已有 `<Callout type="info|warning|error|success">...</Callout>`，此外还有标题、列表、引用、代码块、表格、图片、行内代码等）。接口按用户决定**原样返回 `content`**；小程序端 Markdown 渲染需要预处理 Callout，其余未知 MDX 组件降级为普通文本，不得导致白屏或崩溃。
 4. **只读接口只暴露已发布文章**：现有 `getPostBySlug`（`src/lib/posts.ts`）按 slug 查询时**没有过滤 `published`**，不能直接用于小程序详情接口；API 必须只返回 `published: true` 的文章，草稿返回 404。
 5. **独立仓库**：小程序代码不在主仓库内，位于与主仓库平级的独立目录 `inkstack-miniprogram/`（独立 Git 仓库、独立 `package.json` / tsconfig / node_modules / 构建产物）。主仓库不需要改动 tsconfig、eslint、.gitignore；两个仓库之间只通过本设计文档第 5 节的 HTTP 接口约定协作，接口类型由小程序仓库单独声明。不使用 npm workspaces / monorepo / git submodule。
@@ -134,14 +134,25 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
   ```
 - **缓存与浏览量**：文章正文与元数据走 `"use cache"` + `cacheTag("posts")` 的辅助函数缓存；`viewCount` 不放进缓存——请求时单独读取当前 `viewCount` 并异步调用现有 `incrementViewCount(post.id)`（失败仅记录日志，不影响响应），返回的是读取到的累加前值。这样正文可缓存，计数保持新鲜且语义明确。写操作确保 Handler 在请求时执行（必要时显式 `await connection()`）。
 
-### 5.5 图片地址处理（待确认）
+### 5.5 同域图片代理 `GET /api/v1/images?url=`
 
-微信对服务器域名的白名单校验以微信后台实际规则为准。Vercel Blob 与 GitHub 头像域名无法由用户完成 ICP 备案，因此需要在两种做法中确认一种：
+由于 Vercel Blob 与 GitHub 头像域名无法备案、存在被微信合法域名校验拦截的风险，图片统一通过主站已备案域名下的代理接口提供。
 
-- 在主站新增同域图片代理接口（例如 `GET /api/v1/images?url=...`，仅允许白名单主机、校验内容类型、设置长缓存与防 SSRF），接口返回的封面/头像/正文图片地址统一指向已备案域名；
-- 或直接返回外部 https 图片地址，在关闭「不校验合法域名」后实测小程序 `<image>` 与正文图片能否正常加载，受限时再补代理。
-
-确认后补写本节的接口路径、白名单、缓存头、错误码与正文 Markdown 内图片地址的改写规则。
+- Query：`url`，必填，为 `encodeURIComponent` 后的完整 https URL。
+- 白名单主机（仅）：
+  - `*.public.blob.vercel-storage.com`（Vercel Blob 封面与上传图片）；
+  - `avatars.githubusercontent.com`（GitHub 登录用户头像）。
+- 防 SSRF 校验：
+  - 仅允许 `https:` 协议、默认端口；URL 不得包含用户名/密码或片段；
+  - 主机必须精确匹配白名单（后缀匹配 `.public.blob.vercel-storage.com`，或等于 `avatars.githubusercontent.com`），拒绝 IP 字面量、localhost 及其他任何主机；
+  - 不自动跟随重定向：遇到 3xx 直接返回上游错误（或仅当重定向目标仍满足白名单时才跟随）。
+- 上游请求：设置超时（约 8 秒），校验响应状态为 200 且 `Content-Type` 为 `image/*`，限制响应体积（如 ≤ 5 MB）。
+- 响应：透传上游 `Content-Type` 与图片字节，设置长缓存头（例如 `Cache-Control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400`）利用 Vercel CDN 缓存，可附带 `X-Content-Type-Options: nosniff`。
+- 错误：缺少或非法 `url` → 400；主机不在白名单 → 403；上游失败/非图片/超时 → 502（上游 404 可透传 404）；错误均返回 `{ "error": "..." }`。
+- 地址改写规则（主站接口与小程序端共用同一约定）：
+  - 结构化字段 `coverImage`、`author.image`、`defaultCoverImage`：若为白名单主机的绝对 URL，序列化时改写为 `${NEXT_PUBLIC_APP_URL}/api/v1/images?url=${encodeURIComponent(原始URL)}`；若为以 `/` 开头的相对路径，拼上 `${NEXT_PUBLIC_APP_URL}` 得到站点同域绝对地址（无需代理）；其他外链原样返回。
+  - `content`（正文 Markdown）按用户决定**保持原样不改写**；小程序端渲染 Markdown 时按同一规则归一化正文图片地址：相对路径 → API base；白名单主机 → `${API_BASE}/api/v1/images?url=...`；其他外链原样使用，加载失败时降级显示。
+  - `NEXT_PUBLIC_APP_URL` 未配置时后端不做改写（保持原返回），小程序端用自身 API base 按同一规则处理。
 
 ## 6. 小程序端设计（Taro，独立仓库 `inkstack-miniprogram`）
 
@@ -197,13 +208,13 @@ inkstack-miniprogram/
   - 块级：标题（`Text` + 字号样式）、段落（`View`/`Text`）、引用（`View` + 左边框）、有序/无序列表（`View` 行 + 序号/圆点，支持嵌套）、代码块（横向 `ScrollView` + 等宽 `Text`，用 `highlight.js` 按 token 着色，主题样式放在 WXSS 中）、表格（横向 `ScrollView` + `View` 行列）、分隔线（`View`）、图片（`Image` 宽度自适应 + 点击 `Taro.previewImage`）。
   - 行内：加粗、斜体、删除线、行内代码对应 `Text` 样式；链接指向本站文章（相对路径 `/blog/<slug>` 或同域名的文章 URL）时点击跳转小程序文章详情页，外链点击复制链接并提示。
 - **Callout 预处理**：把 `<Callout type="info|warning|error|success">...</Callout>` 解析为提示块组件（emoji 图标 + 类型配色 + 内部 Markdown 子渲染，与网站 `Callout` 语义一致）；其他未知 MDX 组件降级为普通文本，不报错、不空白。
-- 图片地址归一化：正文 Markdown 里的图片可能是相对路径或外链，渲染前按接口 base / 图片代理规则统一处理。
+- 图片地址归一化：正文 Markdown 里的图片可能是相对路径或外链，渲染前按第 5.5 节规则处理——相对路径拼 API base，白名单主机（Vercel Blob、GitHub 头像）改写为 `${API_BASE}/api/v1/images?url=...` 走同域代理，其他外链原样使用并在加载失败时降级显示。
 
 ### 6.5 小程序注册与发布（用户操作部分）
 
 1. 在微信公众平台注册小程序，名称建议「墨栈博客」，选择与博客内容一致的服务类目并填写简介。
 2. 用注册得到的 AppID 替换 `inkstack-miniprogram/project.config.json` 中的占位值。
-3. 把已备案自有域名绑定到 Vercel，在微信后台「开发管理 → 开发设置 → 服务器域名」配置 request 合法域名（该域名）；如采用图片代理方案，图片统一走该域名，无需额外配置 downloadFile 合法域名；如采用外链方案，需按实测结果配置或回退到代理方案。
+3. 把已备案自有域名绑定到 Vercel，并在部署环境配置 `NEXT_PUBLIC_APP_URL=https://<已备案域名>`；在微信后台「开发管理 → 开发设置 → 服务器域名」仅需配置 request 合法域名（该域名）。图片经同域代理接口提供，无需配置 downloadFile 合法域名。
 4. 本地启动主站 `npm run dev` 联调；在小程序仓库 `npm run build:weapp` 后，用微信开发者工具导入 `inkstack-miniprogram/` 目录、预览并上传版本，在微信公众平台提交审核。
 
 ## 7. 两个仓库的改动范围
@@ -232,14 +243,15 @@ inkstack-miniprogram/
   - `GET /api/v1/posts` 分页、`tag`、`search` 筛选正确，非法 `pageSize`/`tag` 返回 400；
   - `GET /api/v1/posts/<草稿 slug>` 返回 404，已发布 slug 返回内容与原始 Markdown；
   - 详情接口调用后 `viewCount` 递增，且返回值为累加前的实时值；
-  - 相对图片地址被转为绝对 URL（配置 `NEXT_PUBLIC_APP_URL` 时）；若采用图片代理，代理接口白名单、缓存头、非法 URL 拒绝均正确；
+  - 相对图片地址被转为站点绝对 URL（配置 `NEXT_PUBLIC_APP_URL` 时），白名单主机的封面/头像被改写为 `/api/v1/images?url=...` 代理地址；
+  - 图片代理接口：白名单主机图片返回 200 且带 `image/*` Content-Type 与缓存头；非白名单主机返回 403，缺少/非法 `url` 返回 400，上游失败返回 502，不跟随到白名单外的主机；
   - 后台修改文章/设置后接口缓存失效、返回最新数据。
 - 确认没有改动网站现有页面与构建配置。
 
 小程序（`inkstack-miniprogram` 仓库）：
 
 - `npm install && npm run build:weapp` 构建成功，TypeScript 检查通过。
-- 在微信开发者工具中导入 `inkstack-miniprogram/` 预览（本地接口需勾选「不校验合法域名」；正式校验开启状态下再测一次图片与接口域名），验证：首页分页/下拉刷新/触底加载/搜索、标签页跳转筛选、文章详情 Markdown 渲染（标题、列表、引用、表格、代码块横向滚动与高亮、Callout、图片预览、站内链接跳转、外链复制）、分享、404 与网络错误提示。
+- 在微信开发者工具中导入 `inkstack-miniprogram/` 预览（本地接口需勾选「不校验合法域名」；正式校验开启状态下再测一次图片与接口域名），验证：首页分页/下拉刷新/触底加载/搜索、标签页跳转筛选、文章详情 Markdown 渲染（标题、列表、引用、表格、代码块横向滚动与高亮、Callout、图片预览、站内链接跳转、外链复制）、正文/封面图片经同域代理正常显示且非白名单外链加载失败时降级不崩溃、分享、404 与网络错误提示。
 - 验证 seed 中的 `.svg` 封面/头像在小程序 `<Image>` 与正文中的显示效果；若不支持，需做兼容（如回退默认封面或提示使用位图封面）。
 
 ## 9. 留给实现者的决定
