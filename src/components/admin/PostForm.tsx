@@ -205,7 +205,11 @@ export function PostForm({ tags, post }: PostFormProps) {
         </div>
         {tags.length === 0 && (
           <p className="mt-2 text-sm text-amber-600">
-            还没有标签,请先执行 npm run db:seed 初始化标签。
+            还没有标签，请先到{" "}
+            <Link href="/admin/tags" className="underline hover:text-amber-700">
+              标签管理
+            </Link>{" "}
+            创建标签后再发布文章。
           </p>
         )}
       </fieldset>
