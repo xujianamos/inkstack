@@ -158,7 +158,7 @@ npm run dev
 2. 设置环境变量：
    - `DATABASE_URL`：Neon 的 **Pooled connection**（主机名带 `-pooler`）
    - `DIRECT_URL`：Neon 的 **Direct connection**
-3. 在本地对生产库执行迁移：
+3. 数据库迁移：`npm run build` 会先执行 `prisma migrate deploy`，因此 Vercel 构建时会自动把迁移应用到 `DIRECT_URL` 指向的数据库（请务必在 Vercel 环境变量中同时配置 `DATABASE_URL` 和 `DIRECT_URL`）。也可以在本地手动执行迁移：
 
    ```bash
    DIRECT_URL="postgresql://USER:PASSWORD@ep-xxxx.REGION.aws.neon.tech/neondb?sslmode=require" \
@@ -181,7 +181,7 @@ npm run dev
 ### 4. 构建与部署
 
 - Node.js 版本选择 **22.x**
-- Build Command 保持默认 `npm run build`（`postinstall` 会自动执行 `prisma generate`）
+- Build Command 保持默认 `npm run build`（依次执行 `prisma migrate deploy` 和 `next build`；`postinstall` 会自动执行 `prisma generate`）
 - 部署后访问 `/admin/settings` 完成站点初始化，并在 `/admin/tags` 创建标签
 - Preview 部署建议使用独立的 Neon 分支或数据库，避免写入生产数据
 

@@ -15,10 +15,17 @@ interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
 }
 
+// Cache Components 要求 generateStaticParams 至少返回一个参数。
+// 数据库为空时使用占位 slug 通过构建期校验，运行时该路径由页面返回 404。
+const PLACEHOLDER_SLUG = "__placeholder__";
+
 // ==================== 元数据生成 ====================
 
 export async function generateMetadata({ params }: BlogPostPageProps) {
   const { slug } = await params;
+  if (slug === PLACEHOLDER_SLUG) {
+    return {};
+  }
   const post = await getPostBySlug(slug);
 
   if (!post) {
@@ -64,6 +71,11 @@ export async function generateStaticParams() {
     published: true,
   });
 
+  // Cache Components 下返回空数组会导致构建失败，空库时返回占位参数
+  if (posts.length === 0) {
+    return [{ slug: PLACEHOLDER_SLUG }];
+  }
+
   return posts.map((post) => ({
     slug: post.slug,
   }));
@@ -84,6 +96,10 @@ async function BlogPostContent({ params }: BlogPostPageProps) {
   await connection();
 
   const { slug } = await params;
+
+  if (slug === PLACEHOLDER_SLUG) {
+    notFound();
+  }
 
   // 并行获取文章和当前用户
   const [post, session] = await Promise.all([getPostBySlug(slug), auth()]);
