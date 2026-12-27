@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPost, updatePost } from "@/app/actions/post";
+import { uploadCoverImage } from "@/app/actions/upload";
 import { generateExcerpt } from "@/app/actions/ai";
 
 export type PostFormTag = {
@@ -40,7 +41,10 @@ export function PostForm({ tags, post }: PostFormProps) {
   const [featured, setFeatured] = useState(post?.featured ?? false);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
 
   const toggleTag = (tagId: string) => {
     setTagIds((prev) =>
@@ -66,6 +70,41 @@ export function PostForm({ tags, post }: PostFormProps) {
       setError(err instanceof Error ? err.message : "生成摘要失败,请稍后重试");
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // 清空文件选择，便于重复选择同一张图片
+    e.target.value = "";
+    if (!file) return;
+
+    setCoverError(null);
+
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      setCoverError("仅支持 JPG、PNG、WebP、GIF 格式的图片");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setCoverError("图片大小不能超过 4MB");
+      return;
+    }
+
+    setUploadingCover(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await uploadCoverImage(formData);
+      if (!result.success) {
+        setCoverError(result.error);
+        return;
+      }
+      setCoverImage(result.url);
+    } catch (err) {
+      console.error(err);
+      setCoverError("封面上传失败,请稍后重试");
+    } finally {
+      setUploadingCover(false);
     }
   };
 
@@ -161,15 +200,70 @@ export function PostForm({ tags, post }: PostFormProps) {
       {/* 封面图 */}
       <div>
         <label htmlFor="post-cover" className="mb-2 block text-sm font-medium">
-          封面图地址
+          封面图
         </label>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            ref={coverFileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={handleCoverUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => coverFileInputRef.current?.click()}
+            disabled={uploadingCover}
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {uploadingCover
+              ? "上传中..."
+              : coverImage
+                ? "重新上传封面"
+                : "上传封面"}
+          </button>
+          {coverImage && !uploadingCover && (
+            <button
+              type="button"
+              onClick={() => {
+                setCoverImage("");
+                setCoverError(null);
+              }}
+              className="rounded-lg border border-red-200 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+            >
+              移除封面
+            </button>
+          )}
+          <span className="text-xs text-gray-400">
+            支持 JPG / PNG / WebP / GIF，大小不超过 4MB
+          </span>
+        </div>
+
+        {coverError && (
+          <p role="alert" className="mt-2 text-sm text-red-600">
+            {coverError}
+          </p>
+        )}
+
+        {coverImage && (
+          <div className="mt-3 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/40">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverImage}
+              alt="封面预览"
+              className="h-40 w-full max-w-md object-cover"
+            />
+          </div>
+        )}
+
         <input
           id="post-cover"
           type="text"
           value={coverImage}
           onChange={(e) => setCoverImage(e.target.value)}
-          placeholder="/images/cover-1.svg 或 https://...（留空使用站点默认封面）"
-          className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+          placeholder="上传后自动填入，也可手动粘贴图片 URL（留空使用站点默认封面）"
+          className="mt-3 w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
         />
       </div>
 

@@ -95,7 +95,7 @@ export function SettingsForm({ initialValues }: { initialValues: SettingsFormVal
               type="text"
               maxLength={500}
               defaultValue={initialValues.defaultCoverImage}
-              placeholder="/images/cover-1.svg 或 https://...（可在媒体库上传后粘贴地址）"
+              placeholder="/images/cover-1.svg 或 https://...（填写图片地址，如 /images/cover-1.svg 或 https://...）"
               className="w-full rounded-lg border border-gray-300 px-4 py-2.5 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
             <p className="mt-1 text-xs text-gray-400">

@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       // GitHub 登录用户的头像地址
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
-      // Vercel Blob 媒体库图片地址
+      // Vercel Blob 文章封面图片地址
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com" },
     ],
   },

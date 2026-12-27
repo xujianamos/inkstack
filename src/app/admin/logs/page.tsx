@@ -15,6 +15,7 @@ const ACTION_LABELS: Record<string, string> = {
   "post.create": "创建文章",
   "post.update": "更新文章",
   "post.delete": "删除文章",
+  "post.cover.upload": "上传封面",
   "tag.create": "创建标签",
   "tag.update": "更新标签",
   "tag.delete": "删除标签",
@@ -25,8 +26,6 @@ const ACTION_LABELS: Record<string, string> = {
   "user.role": "修改角色",
   "user.delete": "删除用户",
   "settings.update": "更新站点设置",
-  "media.upload": "上传图片",
-  "media.delete": "删除图片",
 };
 
 const CATEGORIES = [
@@ -37,7 +36,6 @@ const CATEGORIES = [
   { key: "comment", label: "评论" },
   { key: "user", label: "用户" },
   { key: "settings", label: "设置" },
-  { key: "media", label: "媒体" },
 ];
 
 const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {

@@ -1,6 +1,6 @@
 # 墨栈 InkStack
 
-一个使用 **Next.js 16** 构建的全栈个人技术博客，包含文章发布与管理后台、GitHub / 邮箱密码登录、评论互动、AI 摘要生成、标签与媒体库管理、站点设置和操作日志。
+一个使用 **Next.js 16** 构建的全栈个人技术博客，包含文章发布与管理后台、GitHub / 邮箱密码登录、评论互动、AI 摘要生成、标签管理、封面上传、站点设置和操作日志。
 
 > 仓库地址：<https://github.com/xujianamos/inkstack>
 
@@ -24,10 +24,9 @@
 | 菜单 | 路由 | 功能 |
 | --- | --- | --- |
 | 数据概览 | `/admin` | 文章 / 用户 / 标签 / 评论统计，最近更新文章与注册用户 |
-| 文章管理 | `/admin/posts` | 文章增删改查、草稿 / 发布、精选、标签、封面、AI 生成摘要 |
+| 文章管理 | `/admin/posts` | 文章增删改查、草稿 / 发布、精选、标签、封面上传到 Vercel Blob、AI 生成摘要 |
 | 评论管理 | `/admin/comments` | 按文章筛选、通过 / 隐藏评论、删除评论及回复 |
 | 标签管理 | `/admin/tags` | 标签增删改查（名称、slug、描述、颜色） |
-| 媒体库 | `/admin/media` | 上传图片到 Vercel Blob、复制地址、删除图片 |
 | 用户管理 | `/admin/users` | 查看用户、调整管理员角色、删除无内容账号 |
 | 站点设置 | `/admin/settings` | 站点标题 / 描述 / 默认封面 / 导航链接 |
 | 操作日志 | `/admin/logs` | 记录登录、内容变更、权限变更等操作，可按类别筛选 |
@@ -136,7 +135,7 @@ npm run dev
 | `OPENAI_API_KEY` | 可选 | AI 摘要功能；未配置时自动摘要会退回到截取正文 |
 | `RESEND_API_KEY` | 生产建议 | 找回密码邮件；未配置时开发环境将邮件内容（含重置链接）打印到控制台 |
 | `EMAIL_FROM` | 可选 | 发件人地址，默认 `墨栈 InkStack <onboarding@resend.dev>`，生产需在 Resend 验证域名 |
-| `BLOB_READ_WRITE_TOKEN` | 媒体库需要 | Vercel Blob 读写 token；在 Vercel 创建 Blob Store 并关联项目后自动注入 |
+| `BLOB_READ_WRITE_TOKEN` | 封面上传需要 | Vercel Blob 读写 token；在 Vercel 创建 Blob Store 并关联项目后自动注入 |
 
 ## 常用脚本
 
@@ -187,7 +186,7 @@ npm run dev
 
 ### 5. 注意事项
 
-- 媒体库依赖 Vercel Blob，不再使用本地 `public/uploads` 目录
+- 文章封面上传依赖 Vercel Blob，不再使用本地 `public/uploads` 目录
 - 找回密码需要配置 `RESEND_API_KEY` 和已验证的发件域名
 - 站点使用 `"use cache"` + `updateTag` 做内容缓存，后台修改文章或站点设置后会自动失效
 - 操作日志表会持续增长，生产环境建议按需定期清理

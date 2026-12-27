@@ -4,6 +4,25 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createUser, deleteUser, updateUserRole } from "@/app/actions/user";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export type AdminUser = {
   id: string;
@@ -18,6 +37,14 @@ export type AdminUser = {
   hasPassword: boolean;
 };
 
+const EMPTY_NEW_USER = {
+  name: "",
+  email: "",
+  password: "",
+  role: "USER" as "USER" | "ADMIN",
+  autoGeneratePassword: false,
+};
+
 export function UserManager({
   users,
   currentUserId,
@@ -30,25 +57,26 @@ export function UserManager({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const [newUser, setNewUser] = useState<{
-    name: string;
-    email: string;
-    password: string;
-    role: "USER" | "ADMIN";
-    autoGeneratePassword: boolean;
-  }>({
-    name: "",
-    email: "",
-    password: "",
-    role: "USER",
-    autoGeneratePassword: false,
-  });
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newUser, setNewUser] = useState(EMPTY_NEW_USER);
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [createdPassword, setCreatedPassword] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const openCreateDialog = () => {
+    setNewUser(EMPTY_NEW_USER);
+    setCreateError(null);
+    setError(null);
+    setMessage(null);
+    setCreatedPassword(null);
+    setCopied(false);
+    setCreateOpen(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateError(null);
     setError(null);
     setMessage(null);
     setCreatedPassword(null);
@@ -63,22 +91,17 @@ export function UserManager({
         autoGeneratePassword: newUser.autoGeneratePassword,
       });
       if (!result.success) {
-        setError(result.error);
+        setCreateError(result.error);
         return;
       }
       setMessage(result.message);
       setCreatedPassword(result.generatedPassword ?? null);
-      setNewUser({
-        name: "",
-        email: "",
-        password: "",
-        role: "USER",
-        autoGeneratePassword: false,
-      });
+      setNewUser(EMPTY_NEW_USER);
+      setCreateOpen(false);
       router.refresh();
     } catch (err) {
       console.error(err);
-      setError("创建用户失败,请稍后重试");
+      setCreateError("创建用户失败,请稍后重试");
     } finally {
       setCreating(false);
     }
@@ -151,7 +174,10 @@ export function UserManager({
             查看用户、调整管理员角色、删除无内容的账号
           </p>
         </div>
-        <span className="text-sm text-gray-500">共 {users.length} 位用户</span>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">共 {users.length} 位用户</span>
+          <Button onClick={openCreateDialog}>+ 新增用户</Button>
+        </div>
       </div>
 
       {error && (
@@ -191,127 +217,134 @@ export function UserManager({
         </div>
       )}
 
-      {/* 新增用户表单 */}
-      <form
-        onSubmit={handleCreate}
-        className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900/40"
-      >
-        <h2 className="mb-4 font-semibold">新增用户</h2>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <div>
-            <label
-              htmlFor="new-user-name"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              昵称（可选）
-            </label>
-            <input
-              id="new-user-name"
-              type="text"
-              maxLength={50}
-              value={newUser.name}
-              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-              placeholder="留空则为未设置昵称"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-            />
-          </div>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>新增用户</DialogTitle>
+            <DialogDescription>
+              手动创建一个本地账号，创建后可使用邮箱和密码登录。
+            </DialogDescription>
+          </DialogHeader>
 
-          <div>
-            <label
-              htmlFor="new-user-email"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              邮箱
-            </label>
-            <input
-              id="new-user-email"
-              type="email"
-              required
-              value={newUser.email}
-              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-              placeholder="user@example.com"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-            />
-          </div>
+          <form onSubmit={handleCreate} className="space-y-4">
+            {createError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {createError}
+              </p>
+            )}
 
-          <div>
-            <label
-              htmlFor="new-user-role"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              角色
-            </label>
-            <select
-              id="new-user-role"
-              value={newUser.role}
-              onChange={(e) =>
-                setNewUser({
-                  ...newUser,
-                  role: e.target.value === "ADMIN" ? "ADMIN" : "USER",
-                })
-              }
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-            >
-              <option value="USER">普通用户</option>
-              <option value="ADMIN">管理员</option>
-            </select>
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="new-user-name">昵称（可选）</Label>
+                <Input
+                  id="new-user-name"
+                  type="text"
+                  maxLength={50}
+                  value={newUser.name}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, name: e.target.value })
+                  }
+                  placeholder="留空则为未设置昵称"
+                />
+              </div>
 
-          <div>
-            <label
-              htmlFor="new-user-password"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              密码
-            </label>
-            <input
-              id="new-user-password"
-              type="password"
-              required={!newUser.autoGeneratePassword}
-              disabled={newUser.autoGeneratePassword}
-              minLength={8}
-              maxLength={72}
-              autoComplete="new-password"
-              value={newUser.password}
-              onChange={(e) =>
-                setNewUser({ ...newUser, password: e.target.value })
-              }
-              placeholder={
-                newUser.autoGeneratePassword
-                  ? "将自动生成随机密码"
-                  : "至少 8 位"
-              }
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:bg-gray-800"
-            />
-          </div>
-        </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="new-user-email">邮箱</Label>
+                <Input
+                  id="new-user-email"
+                  type="email"
+                  required
+                  value={newUser.email}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, email: e.target.value })
+                  }
+                  placeholder="user@example.com"
+                />
+              </div>
 
-        <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-          <input
-            type="checkbox"
-            checked={newUser.autoGeneratePassword}
-            onChange={(e) =>
-              setNewUser({
-                ...newUser,
-                autoGeneratePassword: e.target.checked,
-                password: e.target.checked ? "" : newUser.password,
-              })
-            }
-            className="h-4 w-4 rounded border-gray-300"
-          />
-          自动生成随机密码（创建后显示一次，请妥善转交）
-        </label>
+              <div className="space-y-1.5">
+                <Label htmlFor="new-user-role">角色</Label>
+                <Select
+                  value={newUser.role}
+                  onValueChange={(value) =>
+                    setNewUser({
+                      ...newUser,
+                      role: value === "ADMIN" ? "ADMIN" : "USER",
+                    })
+                  }
+                >
+                  <SelectTrigger id="new-user-role" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="USER">普通用户</SelectItem>
+                    <SelectItem value="ADMIN">管理员</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-        <div className="mt-4">
-          <button
-            type="submit"
-            disabled={creating}
-            className="rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50 dark:bg-white dark:text-gray-900"
-          >
-            {creating ? "创建中..." : "创建用户"}
-          </button>
-        </div>
-      </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="new-user-password">密码</Label>
+                <Input
+                  id="new-user-password"
+                  type="password"
+                  required={!newUser.autoGeneratePassword}
+                  disabled={newUser.autoGeneratePassword}
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  value={newUser.password}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, password: e.target.value })
+                  }
+                  placeholder={
+                    newUser.autoGeneratePassword
+                      ? "将自动生成随机密码"
+                      : "至少 8 位"
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="new-user-auto-password"
+                checked={newUser.autoGeneratePassword}
+                onCheckedChange={(checked) =>
+                  setNewUser({
+                    ...newUser,
+                    autoGeneratePassword: checked === true,
+                    password: checked === true ? "" : newUser.password,
+                  })
+                }
+              />
+              <Label
+                htmlFor="new-user-auto-password"
+                className="font-normal text-muted-foreground"
+              >
+                自动生成随机密码（创建后显示一次，请妥善转交）
+              </Label>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+              >
+                取消
+              </Button>
+              <Button type="submit" disabled={creating}>
+                {creating ? "创建中..." : "创建用户"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900/40">
         <table className="w-full min-w-[860px] text-left text-sm">
