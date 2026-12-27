@@ -18,12 +18,14 @@
   - 忘记密码 / 重置密码（Resend 邮件，开发环境打印链接到控制台）
   - 个人资料设置（昵称、头像、简介、网站、GitHub 用户名）
 - **站点设置生效**：站点标题、描述、默认封面、顶部导航均可由后台配置
+- **访问与性能监控**：站内匿名埋点采集页面访问量与 Core Web Vitals，同时接入 Vercel Analytics 与 Speed Insights
 
 ### 管理后台（`/admin`，仅 ADMIN 可访问）
 
 | 菜单 | 路由 | 功能 |
 | --- | --- | --- |
 | 数据概览 | `/admin` | 文章 / 用户 / 标签 / 评论统计，最近更新文章与注册用户 |
+| 访问分析 | `/admin/analytics` | 页面浏览量 / 独立访客、每日趋势、热门页面、访问来源、Core Web Vitals（p75）监控 |
 | 文章管理 | `/admin/posts` | 文章增删改查、草稿 / 发布、精选、标签、封面上传到 Vercel Blob、AI 生成摘要 |
 | 评论管理 | `/admin/comments` | 按文章筛选、通过 / 隐藏评论、删除评论及回复 |
 | 标签管理 | `/admin/tags` | 标签增删改查（名称、slug、描述、颜色） |
@@ -190,6 +192,7 @@ npm run dev
 - 找回密码需要配置 `RESEND_API_KEY` 和已验证的发件域名
 - 站点使用 `"use cache"` + `updateTag` 做内容缓存，后台修改文章或站点设置后会自动失效
 - 操作日志表会持续增长，生产环境建议按需定期清理
+- 访问统计（`page_views`、`web_vitals` 表）会持续增长，且每次页面访问会额外写入一条记录；部署到 Vercel 后控制台也能查看官方的 Analytics / Speed Insights 数据
 
 ## 说明与限制
 

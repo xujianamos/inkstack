@@ -215,3 +215,33 @@ model AuditLog {
   @@index([action])
   @@map("audit_logs")
 }
+
+// ==================== 访问分析（自采集） ====================
+
+// 页面访问记录（匿名，不记录 IP 与用户身份）
+model PageView {
+  id        String   @id @default(cuid())
+  path      String
+  referrer  String?
+  visitorId String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([path])
+  @@map("page_views")
+}
+
+// Core Web Vitals 指标（由浏览器上报）
+model WebVital {
+  id        String   @id @default(cuid())
+  name      String // LCP / INP / CLS / FCP / TTFB
+  value     Float
+  rating    String? // good / needs-improvement / poor
+  path      String
+  visitorId String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([name])
+  @@map("web_vitals")
+}
