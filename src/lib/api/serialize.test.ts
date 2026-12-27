@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { serializePostDetail, serializePostSummary, serializeSite, serializeTag } from "./serialize";
+import { serializePostDetail, serializePostSummary, serializeSite, serializeTag, serializeUser } from "./serialize";
 
 const BASE = "https://blog.example.com";
 const tag = { id: "t1", name: "Next.js", slug: "nextjs", color: "#000000", description: null };
@@ -102,6 +102,46 @@ describe("serializeTag", () => {
       color: "#000000",
       description: "描述",
       postCount: 3,
+    });
+  });
+});
+
+describe("serializeUser", () => {
+  it("normalizes the avatar url and keeps profile fields", () => {
+    expect(
+      serializeUser(
+        {
+          id: "u1",
+          name: "博主",
+          image: "https://abc.public.blob.vercel-storage.com/avatars/a.png",
+          phone: "13812345678",
+          role: "USER",
+        },
+        { baseUrl: BASE },
+      ),
+    ).toEqual({
+      id: "u1",
+      name: "博主",
+      image: `${BASE}/api/v1/images?url=${encodeURIComponent(
+        "https://abc.public.blob.vercel-storage.com/avatars/a.png",
+      )}`,
+      phone: "13812345678",
+      role: "USER",
+    });
+  });
+
+  it("keeps null fields and relative avatar paths prefixed with base url", () => {
+    expect(
+      serializeUser(
+        { id: "u2", name: null, image: "/images/a.svg", phone: null, role: "ADMIN" },
+        { baseUrl: BASE },
+      ),
+    ).toEqual({
+      id: "u2",
+      name: null,
+      image: `${BASE}/images/a.svg`,
+      phone: null,
+      role: "ADMIN",
     });
   });
 });

@@ -62,7 +62,7 @@ export async function updateUserRole(
       actorName: admin.actorName,
       action: "user.role",
       target: userId,
-      detail: `修改用户 ${target.email} 角色：${target.role} -> ${parsedRole.data}`,
+      detail: `修改用户 ${target.email ?? target.id} 角色：${target.role} -> ${parsedRole.data}`,
     });
     return {
       success: true,
@@ -121,7 +121,7 @@ export async function deleteUser(userId: string): Promise<UserActionResult> {
       actorName: admin.actorName,
       action: "user.delete",
       target: userId,
-      detail: `删除用户 ${target.email}`,
+      detail: `删除用户 ${target.email ?? target.id}`,
     });
     return { success: true, message: "用户已删除" };
   } catch (error) {
