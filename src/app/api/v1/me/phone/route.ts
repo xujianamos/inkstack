@@ -5,7 +5,11 @@ import { serializeUser } from "@/lib/api/serialize";
 import { getPhoneNumber } from "@/lib/wechat";
 
 const bodySchema = z.object({
-  code: z.string().trim().min(1, "无效的手机号 code").max(128, "无效的手机号 code"),
+  code: z
+    .string({ error: "无效的手机号 code" })
+    .trim()
+    .min(1, "无效的手机号 code")
+    .max(128, "无效的手机号 code"),
 });
 
 function isP2002(error: unknown): boolean {

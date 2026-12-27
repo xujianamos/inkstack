@@ -96,6 +96,21 @@
 - 接口缓存沿用 `posts` / `site-settings` 缓存标签，后台修改内容后自动失效。
 - 生产环境需配置 `NEXT_PUBLIC_APP_URL=https://<已备案域名>`，接口返回的封面/头像才会被改写为同域代理地址；未配置时保持原始地址返回。
 
+### 登录与我的资料（微信登录）
+
+| 接口 | 说明 |
+| --- | --- |
+| `POST /api/v1/auth/wechat/login` | body `{ code }`（`wx.login` 的 code）→ `{ token, user, isNew }` |
+| `GET /api/v1/me` | 当前用户资料（需 `Authorization: Bearer <token>`） |
+| `PATCH /api/v1/me` | 修改昵称，body `{ name }` |
+| `DELETE /api/v1/me` | 注销账号（二次确认；有文章/评论的用户暂不支持自助注销） |
+| `POST /api/v1/me/avatar` | 上传头像（multipart，字段 `file`；存 Vercel Blob） |
+| `POST /api/v1/me/phone` | body `{ code }`（`getPhoneNumber` 的 code）绑定手机号，需企业主体小程序；绑定后不可自助修改（再次调用返回 400 `已绑定手机号`） |
+
+- 环境变量：`WECHAT_APP_ID`、`WECHAT_APP_SECRET`（服务端专用）、`WECHAT_TOKEN_SECRET`（可选，未配置时复用 `AUTH_SECRET`）；Bearer Token 有效期 30 天。
+- 微信用户没有邮箱，`users.email` 允许为空；更换头像/注销时尽力清理旧 Vercel Blob 头像（失败只打日志）。
+- 微信后台配置：除 request 合法域名外，还需把 `www.inkstack.online` 加入 **uploadFile 合法域名**（头像上传用 `wx.uploadFile`）；并在「用户隐私保护指引」中声明头像（chooseAvatar）、昵称输入、手机号信息，授权交互依赖微信官方隐私弹窗。
+
 ## 快速开始
 
 ### 环境要求

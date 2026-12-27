@@ -6,7 +6,11 @@ import { signUserToken } from "@/lib/api/tokens";
 import { exchangeCodeForSession } from "@/lib/wechat";
 
 const bodySchema = z.object({
-  code: z.string().trim().min(1, "无效的登录 code").max(128, "无效的登录 code"),
+  code: z
+    .string({ error: "无效的登录 code" })
+    .trim()
+    .min(1, "无效的登录 code")
+    .max(128, "无效的登录 code"),
 });
 
 function isP2002(error: unknown): boolean {

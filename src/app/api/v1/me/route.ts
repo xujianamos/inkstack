@@ -7,7 +7,7 @@ import { isBlobConfigured, isManagedBlobUrl } from "@/lib/storage";
 
 const bodySchema = z.object({
   name: z
-    .string()
+    .string({ error: "昵称不能为空" })
     .trim()
     .min(1, "昵称不能为空")
     .max(50, "昵称不能超过 50 个字符"),

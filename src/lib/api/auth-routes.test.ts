@@ -73,6 +73,10 @@ describe("POST /api/v1/auth/wechat/login", () => {
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: "无效的登录 code" });
     expect(exchangeCodeForSession).not.toHaveBeenCalled();
+
+    const missing = await loginRoute(jsonRequest(`${BASE}/api/v1/auth/wechat/login`, {}));
+    expect(missing.status).toBe(400);
+    await expect(missing.json()).resolves.toEqual({ error: "无效的登录 code" });
   });
 
   it("returns 502 when wechat login fails", async () => {
@@ -164,6 +168,10 @@ describe("PATCH /api/v1/me", () => {
     expect(blank.status).toBe(400);
     await expect(blank.json()).resolves.toEqual({ error: "昵称不能为空" });
 
+    const missing = await patchMeRoute(jsonRequest(`${BASE}/api/v1/me`, {}));
+    expect(missing.status).toBe(400);
+    await expect(missing.json()).resolves.toEqual({ error: "昵称不能为空" });
+
     const long = await patchMeRoute(jsonRequest(`${BASE}/api/v1/me`, { name: "a".repeat(51) }));
     expect(long.status).toBe(400);
     await expect(long.json()).resolves.toEqual({ error: "昵称不能超过 50 个字符" });
@@ -189,6 +197,14 @@ describe("POST /api/v1/me/phone", () => {
     getApiUser.mockResolvedValue(null);
     const res = await bindPhoneRoute(jsonRequest(`${BASE}/api/v1/me/phone`, { code: "p1" }));
     expect(res.status).toBe(401);
+    expect(getPhoneNumber).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing phone code with a chinese error", async () => {
+    getApiUser.mockResolvedValue(USER);
+    const res = await bindPhoneRoute(jsonRequest(`${BASE}/api/v1/me/phone`, {}));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: "无效的手机号 code" });
     expect(getPhoneNumber).not.toHaveBeenCalled();
   });
 
