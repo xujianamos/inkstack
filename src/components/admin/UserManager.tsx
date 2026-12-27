@@ -27,7 +27,7 @@ import {
 export type AdminUser = {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   image: string | null;
   role: "USER" | "ADMIN";
   createdAt: string;
@@ -140,7 +140,7 @@ export function UserManager({
   const handleDelete = async (user: AdminUser) => {
     if (
       !window.confirm(
-        `确定删除用户「${user.name ?? user.email}」吗?此操作不可恢复。`,
+        `确定删除用户「${user.name ?? user.email ?? user.id}」吗?此操作不可恢复。`,
       )
     ) {
       return;
@@ -379,7 +379,7 @@ export function UserManager({
                         />
                       ) : (
                         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-sm font-medium text-blue-700">
-                          {(user.name ?? user.email).charAt(0).toUpperCase()}
+                          {(user.name ?? user.email ?? "?").charAt(0).toUpperCase()}
                         </span>
                       )}
                       <div className="min-w-0">
@@ -394,7 +394,7 @@ export function UserManager({
                           )}
                         </p>
                         <p className="truncate text-xs text-gray-400">
-                          {user.email}
+                          {user.email ?? "未绑定邮箱"}
                         </p>
                       </div>
                     </div>
