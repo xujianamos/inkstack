@@ -22,3 +22,20 @@ export const NOT_CONFIGURED_ERROR =
 export function isBlobConfigured(): boolean {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
+
+/**
+ * 是否为本站受管的 Vercel Blob 地址（用于清理旧头像/注销时删除）
+ */
+export function isManagedBlobUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname.endsWith(".public.blob.vercel-storage.com") &&
+      url.hostname.length > ".public.blob.vercel-storage.com".length
+    );
+  } catch {
+    return false;
+  }
+}
