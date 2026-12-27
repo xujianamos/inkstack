@@ -15,6 +15,8 @@
 - 所有接口沿用 `/api/v1` 约定：成功 `{ "data": ... }`，失败 `{ "error": "中文错误信息" }`；受保护接口校验 `Authorization: Bearer <token>`，未登录或 token 无效返回 401 `{ "error": "请先登录" }`。
 - 不修改现有网站页面行为、Auth.js 登录流程（GitHub / 邮箱密码）、`src/proxy.ts` 与已有用户数据；仅新增字段（可空）与必要的空 `email` 类型适配。
 - AppSecret 只在服务端环境变量 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 使用；JWT 密钥 `WECHAT_TOKEN_SECRET ?? AUTH_SECRET`；不得在响应、日志或测试输出中泄露 secret / session_key / openid。
+- 手机号绑定后不可自助修改：用户已有 `phone` 时 `POST /api/v1/me/phone` 直接返回 400 `{ "error": "已绑定手机号" }`，不调用微信 `getPhoneNumber`（避免按次计费与覆盖）；换绑/管理员解绑不在本次范围。
+- 旧头像清理与注销：`src/lib/storage.ts` 新增 `isManagedBlobUrl(value)`（仅 `https://*.public.blob.vercel-storage.com/...` 为 true）；更换头像或注销账号时对旧 Blob 尽力而为 `del`（失败只打日志）；`DELETE /api/v1/me` 在用户有文章/评论时拒绝。
 - 微信封装所有外部调用接受可注入的 `fetchImpl: typeof fetch = fetch`；不引入微信 SDK；新增显式依赖 `jose@^6.3.1`。
 - 头像复用 `src/lib/storage.ts`：`ALLOWED_IMAGE_TYPES`（jpg/png/webp/gif）、`MAX_UPLOAD_SIZE`（4MB）、`NOT_CONFIGURED_ERROR`，新增前缀 `AVATAR_PREFIX = "avatars/"`，`put` 选项 `{ access: "public", contentType, addRandomSuffix: false }`。
 - 测试文件用显式 `import { describe, expect, it, vi } from "vitest"`；vi.mock 工厂引用的变量用 `vi.hoisted`；每个任务结束运行 `npm test` 并以 `npx tsc --noEmit` 通过为准，最后运行 `npm run build`。
@@ -25,8 +27,8 @@
 1. 微信 `code` 无效/重复使用、`jscode2session` 返回 errcode、或未配置 `WECHAT_APP_ID`/`WECHAT_APP_SECRET` —— 预期 502 中文错误，不创建用户、不签发 token。
 2. 并发首次登录同一 openid（创建用户触发唯一约束冲突 `P2002`）→ 预期返回已有用户与 token 而不是 500；绑定手机号已被其他用户占用 → 400 `该手机号已绑定其他账号`。
 3. 缺少/伪造/过期/签名密钥不同的 Bearer token → 所有受保护接口返回 401 `{ "error": "请先登录" }`，且不读写用户数据。
-4. 头像上传非法输入（缺 file、空文件、超过 4MB、非 jpg/png/webp/gif）与 Blob 未配置/上传失败 → 400/500/502 中文错误，不更新 `User.image`。
-5. `getPhoneNumber` 遇到 access_token 失效（errcode 40001）时清缓存重试一次；响应不含 `wechatOpenId` / `email` / `session_key` / secret。
+4. 头像上传非法输入（缺 file、空文件、超过 4MB、非 jpg/png/webp/gif）与 Blob 未配置/上传失败 → 400/500/502 中文错误，不更新 `User.image`；更换头像成功后旧受管 Blob 尽力而为删除，删除失败不影响响应。
+5. 注销账号：有文章或评论 → 400 拒绝且不删数据；无关联 → 删除用户并清理受管头像 Blob；未登录 → 401。`getPhoneNumber` 遇到 errcode 40001 时清缓存重试一次；已绑定手机号再次调用 → 400 `已绑定手机号` 且不调用微信接口；响应不含 `wechatOpenId` / `email` / `session_key` / secret。
 
 ---
 
@@ -573,17 +575,20 @@ git commit -m "feat: add wechat server api helpers"
 
 **Files:**
 - Create: `src/app/api/v1/auth/wechat/login/route.ts`
-- Create: `src/app/api/v1/me/route.ts`（`GET`、`PATCH`）
+- Create: `src/app/api/v1/me/route.ts`（`GET`、`PATCH`、`DELETE`）
 - Create: `src/app/api/v1/me/phone/route.ts`
-- Test: `src/lib/api/auth-routes.test.ts`
+- Modify: `src/lib/storage.ts`（新增 `isManagedBlobUrl`）
+- Test: `src/lib/api/auth-routes.test.ts`、`src/lib/storage.test.ts`
 
 **Interfaces:**
-- Consumes: Task 2 `signUserToken`、Task 3 `getApiUser` / `unauthorizedResponse` / `serializeUser`、Task 4 `exchangeCodeForSession` / `getPhoneNumber`、`db`（`@/lib/db`）、`recordAuditLog`（`@/lib/audit`）、zod
+- Consumes: Task 2 `signUserToken`、Task 3 `getApiUser` / `unauthorizedResponse` / `serializeUser`、Task 4 `exchangeCodeForSession` / `getPhoneNumber`、`db`（`@/lib/db`）、`recordAuditLog`（`@/lib/audit`）、`isBlobConfigured`（`@/lib/storage`）、`del`（`@vercel/blob`）、zod
 - Produces（HTTP 契约）:
   - `POST /api/v1/auth/wechat/login`：body `{ code }` → 200 `{ data: { token, user: ApiUser, isNew } }`；400 `{ error: "无效的登录 code" }` 或 `"无效的请求体"`；502 `{ error }`
   - `GET /api/v1/me`：200 `{ data: ApiUser }`；401 `{ error: "请先登录" }`
   - `PATCH /api/v1/me`：body `{ name }` → 200 `{ data: ApiUser }`；400（`"昵称不能为空"` / `"昵称不能超过 50 个字符"` / `"无效的请求体"`）；401
-  - `POST /api/v1/me/phone`：body `{ code }` → 200 `{ data: ApiUser }`；400 `"无效的手机号 code"` / `"该手机号已绑定其他账号"`；401；502 `{ error }`
+  - `DELETE /api/v1/me`：200 `{ data: { deleted: true } }`；400 `"存在文章或评论，暂不支持自助注销，请联系管理员"`；401；500 `"注销失败，请稍后重试"`
+  - `POST /api/v1/me/phone`：body `{ code }` → 200 `{ data: ApiUser }`；已绑定手机号 → 400 `"已绑定手机号"`（不调用微信）；400 `"无效的手机号 code"` / `"该手机号已绑定其他账号"`；401；502 `{ error }`
+  - `src/lib/storage.ts`：`export function isManagedBlobUrl(value: string | null | undefined): boolean`
   - 所有 `baseUrl` 取 `process.env.NEXT_PUBLIC_APP_URL ?? ""`。
 
 - [ ] **Step 1: 写失败测试 `src/lib/api/auth-routes.test.ts`**
@@ -596,11 +601,26 @@ const dbMock = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   findFirst: vi.fn(),
+  deleteUser: vi.fn(),
+  postCount: vi.fn(),
+  commentCount: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
-  db: { user: { findUnique: dbMock.findUnique, create: dbMock.create, update: dbMock.update, findFirst: dbMock.findFirst } },
+  db: {
+    user: {
+      findUnique: dbMock.findUnique,
+      create: dbMock.create,
+      update: dbMock.update,
+      findFirst: dbMock.findFirst,
+      delete: dbMock.deleteUser,
+    },
+    post: { count: dbMock.postCount },
+    comment: { count: dbMock.commentCount },
+  },
 }));
 vi.mock("@/lib/audit", () => ({ recordAuditLog: vi.fn(async () => {}) }));
+const { del } = vi.hoisted(() => ({ del: vi.fn(async () => {}) }));
+vi.mock("@vercel/blob", () => ({ del }));
 
 const { exchangeCodeForSession, getPhoneNumber } = vi.hoisted(() => ({
   exchangeCodeForSession: vi.fn(),
@@ -618,7 +638,7 @@ const { getApiUser, unauthorizedResponse } = vi.hoisted(() => ({
 vi.mock("@/lib/api/client-auth", () => ({ getApiUser, unauthorizedResponse }));
 
 import { POST as loginRoute } from "@/app/api/v1/auth/wechat/login/route";
-import { GET as getMeRoute, PATCH as patchMeRoute } from "@/app/api/v1/me/route";
+import { DELETE as deleteMeRoute, GET as getMeRoute, PATCH as patchMeRoute } from "@/app/api/v1/me/route";
 import { POST as bindPhoneRoute } from "@/app/api/v1/me/phone/route";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -813,13 +833,94 @@ describe("POST /api/v1/me/phone", () => {
     await expect(res.json()).resolves.toEqual({ error: "获取手机号失败，请重试" });
     expect(dbMock.update).not.toHaveBeenCalled();
   });
+
+  it("rejects binding when a phone is already set without calling wechat", async () => {
+    getApiUser.mockResolvedValue({ ...USER, phone: "13800000000" });
+    const res = await bindPhoneRoute(jsonRequest(`${BASE}/api/v1/me/phone`, { code: "p1" }));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: "已绑定手机号" });
+    expect(getPhoneNumber).not.toHaveBeenCalled();
+    expect(dbMock.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /api/v1/me", () => {
+  const BLOB_AVATAR = "https://abc.public.blob.vercel-storage.com/avatars/old.png";
+
+  it("returns 401 when not authenticated", async () => {
+    getApiUser.mockResolvedValue(null);
+    const res = await deleteMeRoute(new Request(`${BASE}/api/v1/me`, { method: "DELETE" }));
+    expect(res.status).toBe(401);
+    expect(dbMock.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects deletion when the user has posts or comments", async () => {
+    getApiUser.mockResolvedValue(USER);
+    dbMock.postCount.mockResolvedValueOnce(0);
+    dbMock.commentCount.mockResolvedValueOnce(2);
+    const res = await deleteMeRoute(new Request(`${BASE}/api/v1/me`, { method: "DELETE" }));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: "存在文章或评论，暂不支持自助注销，请联系管理员" });
+    expect(dbMock.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("deletes the account and cleans up a managed avatar blob", async () => {
+    getApiUser.mockResolvedValue({ ...USER, image: BLOB_AVATAR });
+    dbMock.postCount.mockResolvedValueOnce(0);
+    dbMock.commentCount.mockResolvedValueOnce(0);
+    dbMock.deleteUser.mockResolvedValueOnce({ ...USER, image: BLOB_AVATAR });
+
+    const res = await deleteMeRoute(new Request(`${BASE}/api/v1/me`, { method: "DELETE" }));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ data: { deleted: true } });
+    expect(del).toHaveBeenCalledWith(BLOB_AVATAR);
+    expect(dbMock.deleteUser).toHaveBeenCalledWith({ where: { id: "u1" } });
+  });
+
+  it("skips blob cleanup for non-blob avatars and returns 500 when deletion fails", async () => {
+    getApiUser.mockResolvedValue({ ...USER, image: "/images/a.svg" });
+    dbMock.postCount.mockResolvedValueOnce(0);
+    dbMock.commentCount.mockResolvedValueOnce(0);
+    dbMock.deleteUser.mockResolvedValueOnce(USER);
+    const okRes = await deleteMeRoute(new Request(`${BASE}/api/v1/me`, { method: "DELETE" }));
+    expect(okRes.status).toBe(200);
+    expect(del).not.toHaveBeenCalled();
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getApiUser.mockResolvedValue(USER);
+    dbMock.postCount.mockResolvedValueOnce(0);
+    dbMock.commentCount.mockResolvedValueOnce(0);
+    dbMock.deleteUser.mockRejectedValueOnce(new Error("fk"));
+    const failRes = await deleteMeRoute(new Request(`${BASE}/api/v1/me`, { method: "DELETE" }));
+    expect(failRes.status).toBe(500);
+    await expect(failRes.json()).resolves.toEqual({ error: "注销失败，请稍后重试" });
+    errorSpy.mockRestore();
+  });
+});
+```
+
+同时创建 `src/lib/storage.test.ts`：
+
+```ts
+import { describe, expect, it } from "vitest";
+import { isManagedBlobUrl } from "./storage";
+
+describe("isManagedBlobUrl", () => {
+  it("accepts only vercel blob urls", () => {
+    expect(isManagedBlobUrl("https://abc.public.blob.vercel-storage.com/avatars/a.png")).toBe(true);
+    expect(isManagedBlobUrl("/images/a.svg")).toBe(false);
+    expect(isManagedBlobUrl("https://avatars.githubusercontent.com/u/1")).toBe(false);
+    expect(isManagedBlobUrl("http://abc.public.blob.vercel-storage.com/a.png")).toBe(false);
+    expect(isManagedBlobUrl(null)).toBe(false);
+  });
 });
 ```
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `npx vitest run src/lib/api/auth-routes.test.ts`
-Expected: FAIL，找不到 route 模块。
+Run: `npx vitest run src/lib/api/auth-routes.test.ts src/lib/storage.test.ts`
+Expected: FAIL，找不到 route 模块与 `isManagedBlobUrl`。
 
 - [ ] **Step 3: 实现 3 个 route 文件**
 
@@ -833,16 +934,37 @@ Expected: FAIL，找不到 route 模块。
   - 未预期异常 catch → `console.error` 后 500 `{ error: "登录失败，请稍后重试" }`。
 - `src/app/api/v1/me/route.ts`：
   - `GET(request)`：`getApiUser` 为空 → `unauthorizedResponse()`；否则 `Response.json({ data: serializeUser(user, { baseUrl }) })`。
+  - `DELETE(request)`：先 `getApiUser` → 401；`const [postCount, commentCount] = await Promise.all([db.post.count({ where: { authorId: user.id } }), db.comment.count({ where: { authorId: user.id } })])`；任一大于 0 → 400 `{ error: "存在文章或评论，暂不支持自助注销，请联系管理员" }`；否则若 `isManagedBlobUrl(user.image) && isBlobConfigured()` 则 `await del(user.image).catch((error) => console.error("Failed to delete avatar blob:", error))`；随后 `await db.user.delete({ where: { id: user.id } })`；返回 `Response.json({ data: { deleted: true } })`；catch → `console.error` 后 500 `{ error: "注销失败，请稍后重试" }`。
   - `PATCH(request)`：先 `getApiUser` → 401；解析 JSON；zod `{ name: z.string().trim().min(1, "昵称不能为空").max(50, "昵称不能超过 50 个字符") }`；`db.user.update({ where: { id: user.id }, data: { name } })`；异常 catch → 500 `{ error: "更新失败，请稍后重试" }`；成功返回 `serializeUser(updated, { baseUrl })`。
 - `src/app/api/v1/me/phone/route.ts`：
-  - `POST(request)`：先 `getApiUser` → 401；解析 JSON；zod `{ code: z.string().trim().min(1, "无效的手机号 code").max(128, "无效的手机号 code") }`；`getPhoneNumber(code)` 失败 → 502 `{ error }`；`db.user.findFirst({ where: { phone, NOT: { id: user.id } }, select: { id: true } })` 存在 → 400 `"该手机号已绑定其他账号"`；`db.user.update({ where: { id: user.id }, data: { phone } })`（捕获 P2002 → 400 `"该手机号已绑定其他账号"`）；返回 `serializeUser(updated, { baseUrl })`；其他异常 → 500 `{ error: "绑定失败，请稍后重试" }`。
+  - `POST(request)`：先 `getApiUser` → 401；若 `user.phone` 非空 → 400 `{ error: "已绑定手机号" }`（在解析 body 与调用微信之前）；解析 JSON；zod `{ code: z.string().trim().min(1, "无效的手机号 code").max(128, "无效的手机号 code") }`；`getPhoneNumber(code)` 失败 → 502 `{ error }`；`db.user.findFirst({ where: { phone, NOT: { id: user.id } }, select: { id: true } })` 存在 → 400 `"该手机号已绑定其他账号"`；`db.user.update({ where: { id: user.id }, data: { phone } })`（捕获 P2002 → 400 `"该手机号已绑定其他账号"`）；返回 `serializeUser(updated, { baseUrl })`；其他异常 → 500 `{ error: "绑定失败，请稍后重试" }`。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [ ] **Step 4: 实现 `isManagedBlobUrl`（如尚未实现）**
 
-Run: `npx vitest run src/lib/api/auth-routes.test.ts`
+`src/lib/storage.ts` 追加：
+
+```ts
+export function isManagedBlobUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname.endsWith(".public.blob.vercel-storage.com") &&
+      url.hostname.length > ".public.blob.vercel-storage.com".length
+    );
+  } catch {
+    return false;
+  }
+}
+```
+
+- [ ] **Step 5: 运行测试确认通过**
+
+Run: `npx vitest run src/lib/api/auth-routes.test.ts src/lib/storage.test.ts`
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [ ] **Step 6: 提交**
 
 ```bash
 git add src/app/api/v1/auth src/app/api/v1/me src/lib/api/auth-routes.test.ts
@@ -869,8 +991,8 @@ git commit -m "feat: add wechat login and profile api routes"
 ```ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { put } = vi.hoisted(() => ({ put: vi.fn() }));
-vi.mock("@vercel/blob", () => ({ put }));
+const { put, del } = vi.hoisted(() => ({ put: vi.fn(), del: vi.fn() }));
+vi.mock("@vercel/blob", () => ({ put, del }));
 
 const { update } = vi.hoisted(() => ({ update: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: { user: { update } } }));
@@ -886,6 +1008,7 @@ import { POST as avatarRoute } from "@/app/api/v1/me/avatar/route";
 const BASE = "https://blog.example.com";
 const USER = { id: "u1", name: "微信用户", image: null, phone: null, role: "USER" };
 const BLOB_URL = "https://abc.public.blob.vercel-storage.com/avatars/1-abc.png";
+const OLD_BLOB_URL = "https://abc.public.blob.vercel-storage.com/avatars/old.png";
 
 function uploadRequest(file?: File) {
   const form = new FormData();
@@ -896,6 +1019,7 @@ function uploadRequest(file?: File) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  del.mockResolvedValue(undefined);
   vi.stubEnv("NEXT_PUBLIC_APP_URL", BASE);
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_test");
 });
@@ -975,6 +1099,31 @@ describe("POST /api/v1/me/avatar", () => {
     expect(update).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
+
+  it("deletes the previous managed blob avatar best-effort", async () => {
+    getApiUser.mockResolvedValue({ ...USER, image: OLD_BLOB_URL });
+    put.mockResolvedValue({ url: BLOB_URL });
+    update.mockResolvedValue({ ...USER, image: BLOB_URL });
+    const res = await avatarRoute(uploadRequest(new File(["img"], "a.png", { type: "image/png" })));
+    expect(res.status).toBe(200);
+    expect(del).toHaveBeenCalledWith(OLD_BLOB_URL);
+  });
+
+  it("skips cleanup for non-managed images and tolerates cleanup failures", async () => {
+    getApiUser.mockResolvedValue({ ...USER, image: "/images/a.svg" });
+    put.mockResolvedValue({ url: BLOB_URL });
+    update.mockResolvedValue({ ...USER, image: BLOB_URL });
+    const first = await avatarRoute(uploadRequest(new File(["img"], "a.png", { type: "image/png" })));
+    expect(first.status).toBe(200);
+    expect(del).not.toHaveBeenCalled();
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getApiUser.mockResolvedValue({ ...USER, image: OLD_BLOB_URL });
+    del.mockRejectedValueOnce(new Error("del failed"));
+    const second = await avatarRoute(uploadRequest(new File(["img"], "a.png", { type: "image/png" })));
+    expect(second.status).toBe(200);
+    errorSpy.mockRestore();
+  });
 });
 ```
 
@@ -994,8 +1143,10 @@ Expected: FAIL，找不到 route 模块。
 3. `let form: FormData; try { form = await request.formData(); } catch { return Response.json({ error: "无效的请求体" }, { status: 400 }); }`
 4. `const file = form.get("file");` 非 `File` 或 `file.size === 0` → 400 `"请选择要上传的图片"`；`file.size > MAX_UPLOAD_SIZE` → 400 `"图片大小不能超过 4MB"`；`const ext = ALLOWED_IMAGE_TYPES[file.type]` 不存在 → 400 `"仅支持 JPG、PNG、WebP、GIF 格式的图片"`。
 5. 文件名 `${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`；`put(\`${AVATAR_PREFIX}${filename}\`, Buffer.from(await file.arrayBuffer()), { access: "public", contentType: file.type, addRandomSuffix: false })`。
-6. `const updated = await db.user.update({ where: { id: user.id }, data: { image: blob.url } })`；返回 `Response.json({ data: serializeUser(updated, { baseUrl }) })`。
-7. catch → `console.error("Failed to upload avatar to Vercel Blob:", error)` → 502 `{ error: "上传失败,请稍后重试" }`。
+6. `const updated = await db.user.update({ where: { id: user.id }, data: { image: blob.url } })`。
+7. 若 `isManagedBlobUrl(user.image)` 且 `user.image !== blob.url`，尽力而为 `await del(user.image).catch((error) => console.error("Failed to delete old avatar blob:", error))`（失败不影响响应）。
+8. 返回 `Response.json({ data: serializeUser(updated, { baseUrl }) })`。
+9. catch → `console.error("Failed to upload avatar to Vercel Blob:", error)` → 502 `{ error: "上传失败,请稍后重试" }`。
 
 - [ ] **Step 4: 运行测试确认通过**
 
@@ -1038,7 +1189,9 @@ git commit -m "feat: add avatar upload endpoint backed by vercel blob"
 
 在「微信小程序（只读）」小节的接口表后追加登录相关说明：
 
-- 新增接口表：`POST /api/v1/auth/wechat/login`（body `{ code }` → `{ token, user, isNew }`）、`GET /api/v1/me`、`PATCH /api/v1/me`（昵称）、`POST /api/v1/me/avatar`（multipart `file`，Vercel Blob）、`POST /api/v1/me/phone`（body `{ code }`）；受保护接口需 `Authorization: Bearer <token>`。
+- 新增接口表：`POST /api/v1/auth/wechat/login`（body `{ code }` → `{ token, user, isNew }`）、`GET /api/v1/me`、`PATCH /api/v1/me`（昵称）、`DELETE /api/v1/me`（注销账号）、`POST /api/v1/me/avatar`（multipart `file`，Vercel Blob）、`POST /api/v1/me/phone`（body `{ code }`）；受保护接口需 `Authorization: Bearer <token>`。
+- 说明：手机号绑定后不可自助修改（再次调用返回 400 `已绑定手机号`）；更换头像/注销时尽力删除旧 Vercel Blob 头像；有文章或评论的用户暂不支持自助注销。
+- 微信后台配置：除 request 合法域名外，还需把 `www.inkstack.online` 加入 **uploadFile 合法域名**（头像上传用 `wx.uploadFile`）；并在「用户隐私保护指引」中声明头像（chooseAvatar）、昵称输入、手机号信息，授权交互依赖微信官方隐私弹窗。
 - 环境变量说明：`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、`WECHAT_TOKEN_SECRET`（可选，回退 `AUTH_SECRET`）。
 - 说明：微信用户没有邮箱，`users.email` 允许为空；手机号绑定需要企业主体小程序；JWT 30 天有效。
 

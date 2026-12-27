@@ -25,7 +25,7 @@
 1. 本地存有失效 token（服务端返回 401）时进入「我的」页 —— 预期自动清除 token、显示未登录态，不白屏、不重复报错。
 2. 用户取消授权（`chooseAvatar` 无 `avatarUrl`、`getPhoneNumber` 无 `code`）—— 预期不发起请求，仅提示或静默返回。
 3. 昵称为空白或超过 50 字 —— 预期前端提示/后端 400 的中文错误 toast，不提交空昵称。
-4. 登录、上传头像、保存昵称、绑定手机号时网络失败 —— 预期 toast 错误信息且已登录状态可重试；退出登录后清除 token，后续 GET 不再带 `Authorization` 头。
+4. 登录、上传头像、保存昵称、绑定手机号、注销账号时网络失败 —— 预期 toast 错误信息且已登录状态可重试；退出登录后清除 token，后续 GET 不再带 `Authorization` 头；注销弹窗点「取消」不发起请求，确认后清除 token 回到未登录态。
 5. `uploadFile` 返回的 `res.data` 是 JSON 字符串：成功时正确解析并解包 `data`，非 2xx 时解析 `error` 抛 `ApiError`，非 JSON 时回退 `"请求失败"`；手机号展示脱敏（`138****5678`）。
 
 ---
@@ -50,7 +50,7 @@
     - `export function clearStoredToken(): void`
   - `src/services/request.ts`：
     - `request<T>(path, params?, baseUrl?)` 保持签名，有 token 时附加 `header: { Authorization: "Bearer <token>" }`，无 token 时不传 `header`
-    - `export async function requestJson<T>(method: "POST" | "PATCH", path: string, body?: unknown, baseUrl?: string): Promise<T>`
+    - `export async function requestJson<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, baseUrl?: string): Promise<T>`
     - `export async function uploadFile<T>(path: string, filePath: string, baseUrl?: string): Promise<T>`
 
 - [ ] **Step 1: 在 `src/types/api.ts` 追加类型**
@@ -218,6 +218,21 @@ describe("requestJson", () => {
     });
   });
 
+  it("sends DELETE requests for account deletion", async () => {
+    getStoredToken.mockReturnValue("tok-1");
+    taroRequest.mockResolvedValue({ statusCode: 200, data: { data: { deleted: true } } });
+    await expect(requestJson("DELETE", "/api/v1/me", undefined, "https://x")).resolves.toEqual({
+      data: { deleted: true },
+    });
+    expect(taroRequest).toHaveBeenCalledWith({
+      url: "https://x/api/v1/me",
+      method: "DELETE",
+      data: undefined,
+      timeout: 10000,
+      header: { "Content-Type": "application/json", Authorization: "Bearer tok-1" },
+    });
+  });
+
   it("throws ApiError from the error body and wraps network failures", async () => {
     taroRequest.mockResolvedValue({ statusCode: 400, data: { error: "昵称不能为空" } });
     const bad = await requestJson("PATCH", "/api/v1/me", { name: "" }, "https://x").catch((e) => e);
@@ -288,7 +303,7 @@ Expected: FAIL，缺少 `./auth-storage`、`requestJson`、`uploadFile`。
 - 新增内部 `authHeader(): Record<string, string> | undefined`：`const token = getStoredToken(); return token ? { Authorization: \`Bearer \${token}\` } : undefined;`
 - `request`：在 `Taro.request` 参数中，有 authHeader 时附带 `header`，没有时不附带（保持现有测试预期）。
 - 抽取内部 `toApiError(statusCode: number, data: unknown): ApiError`：`data` 为对象且 `error` 为非空字符串则用作消息，否则 `"请求失败"`。
-- `requestJson(method, path, body, baseUrl?)`：`base` 计算与 `request` 相同；`header` 先放 `"Content-Type": "application/json"`，有 token 时加 `Authorization`；`Taro.request({ url: base + path, method, data: body, timeout: 10000, header })`；2xx 返回 `res.data as T`，否则 `throw toApiError(...)`；catch 中 `ApiError` 重抛，其他转 `new ApiError("网络异常，请稍后重试", 0)`。
+- `requestJson(method, path, body, baseUrl?)`（`method` 为 `"POST" | "PATCH" | "DELETE"`）：`base` 计算与 `request` 相同；`header` 先放 `"Content-Type": "application/json"`，有 token 时加 `Authorization`；`Taro.request({ url: base + path, method, data: body, timeout: 10000, header })`；2xx 返回 `res.data as T`，否则 `throw toApiError(...)`；catch 中 `ApiError` 重抛，其他转 `new ApiError("网络异常，请稍后重试", 0)`。
 - `uploadFile(path, filePath, baseUrl?)`：`url = base + path`；`header` 有 token 时含 `Authorization`（无 token 时为空对象）；`Taro.uploadFile({ url, filePath, name: "file", header })`；对 `res.data` 做 `JSON.parse`（失败置 `undefined`）；2xx 且解析成功返回解析结果，2xx 但非 JSON 抛 `new ApiError("数据格式异常，请稍后重试", res.statusCode)`；非 2xx 用解析出的 `error` 消息（否则 `"请求失败"`）抛 `ApiError`；catch 中 `ApiError` 重抛，其他转 `new ApiError("网络异常，请稍后重试", 0)`。
 
 - [ ] **Step 6: 运行测试确认通过**
@@ -318,6 +333,7 @@ git commit -m "feat: add auth token storage and authenticated request helpers"
   - `export async function updateMyName(name: string, baseUrl?: string): Promise<ApiUser>`
   - `export async function uploadMyAvatar(filePath: string, baseUrl?: string): Promise<ApiUser>`
   - `export async function bindMyPhone(code: string, baseUrl?: string): Promise<ApiUser>`
+  - `export async function deleteMyAccount(baseUrl?: string): Promise<void>`
 
 - [ ] **Step 1: 写失败测试 `src/services/auth.test.ts`**
 
@@ -345,6 +361,7 @@ vi.mock("./request", () => ({
 import { ApiError } from "./request";
 import {
   bindMyPhone,
+  deleteMyAccount,
   fetchMe,
   loginWithWechatCode,
   updateMyName,
@@ -410,6 +427,17 @@ describe("auth service", () => {
     });
     expect(requestJson).toHaveBeenLastCalledWith("POST", "/api/v1/me/phone", { code: "p-code" }, "https://x");
   });
+
+  it("deletes the account and rejects unexpected payloads", async () => {
+    requestJson.mockResolvedValue({ data: { deleted: true } });
+    await expect(deleteMyAccount("https://x")).resolves.toBeUndefined();
+    expect(requestJson).toHaveBeenCalledWith("DELETE", "/api/v1/me", undefined, "https://x");
+
+    requestJson.mockResolvedValue({ data: { deleted: false } });
+    const error = await deleteMyAccount("https://x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe("数据格式异常，请稍后重试");
+  });
 });
 ```
 
@@ -426,6 +454,7 @@ Expected: FAIL，找不到模块 `./auth`。
 - `updateMyName`：`requestJson<{ data: ApiUser }>("PATCH", "/api/v1/me", { name }, baseUrl)` → `ensureUser`。
 - `uploadMyAvatar`：`uploadFile<{ data: ApiUser }>("/api/v1/me/avatar", filePath, baseUrl)` → `ensureUser`。
 - `bindMyPhone`：`requestJson<{ data: ApiUser }>("POST", "/api/v1/me/phone", { code }, baseUrl)` → `ensureUser`。
+- `deleteMyAccount`：`requestJson<{ data: { deleted: boolean } }>("DELETE", "/api/v1/me", undefined, baseUrl)`；`body?.data?.deleted === true` 时返回 `undefined`，否则抛 `malformed()`。
 
 - [ ] **Step 4: 运行测试确认通过**
 
@@ -450,7 +479,7 @@ git commit -m "feat: add wechat login and profile api service"
 - Create: `src/pages/mine/index.tsx`、`src/pages/mine/index.config.ts`、`src/pages/mine/index.scss`
 
 **Interfaces:**
-- Consumes: Task 1 `getStoredToken` / `setStoredToken` / `clearStoredToken` / `ApiUser`、Task 2 全部 auth service、`ApiError`、`resolveImageUrl`、`maskPhone`
+- Consumes: Task 1 `getStoredToken` / `setStoredToken` / `clearStoredToken` / `ApiUser`、Task 2 全部 auth service（含 `deleteMyAccount`）、`ApiError`、`resolveImageUrl`、`maskPhone`
 - Produces:
   - `src/utils/format.ts`：`export function maskPhone(phone: string): string`
   - 页面路由 `pages/mine/index`（tabBar 第三项「我的」）
@@ -510,6 +539,7 @@ Expected: FAIL，`maskPhone` 不存在。
 - `handleChooseAvatar(e)`：取 `e.detail?.avatarUrl`，为空直接返回；`busy` 防护；`uploadMyAvatar(avatarUrl)` → `setUser(updated)`、toast `"头像已更新"`；失败走 `handleAuthFailure` 否则 toast 错误消息。
 - `handleSaveName`：`const name = nameInput.trim()`；为空 → toast `"请输入昵称"`；`busy` 防护；`updateMyName(name)` → `setUser(updated)`、`setNameInput(updated.name ?? "")`、toast `"昵称已保存"`；失败处理同上。
 - `handleGetPhoneNumber(e)`：取 `e.detail?.code`，为空 → toast `"已取消授权"` 并返回；`busy` 防护；`bindMyPhone(code)` → `setUser(updated)`、toast `"手机号已绑定"`；失败处理同上。
+- `handleDeleteAccount`（`busy` 防护）：`const res = await Taro.showModal({ title: "注销账号", content: "注销后账号资料与登录信息将被删除，且无法恢复，确定继续吗？", confirmText: "确认注销", confirmColor: "#ef4444" })`；若 `!res.confirm` 直接返回（不发请求）；否则 `await deleteMyAccount()` → `clearStoredToken(); setUser(null); setNameInput(""); setError(null); Taro.showToast({ title: "账号已注销", icon: "none" })`；失败时 `handleAuthFailure` 为 false 则 toast `ApiError.message`（非 ApiError 用 `"注销失败，请稍后重试"`）。
 - `handleLogout`：`clearStoredToken(); setUser(null); setNameInput(""); setError(null); Taro.showToast({ title: "已退出登录", icon: "none" })`。
 - 渲染：
   - `loading` → `<View className="mine-state">加载中...</View>`。
@@ -520,6 +550,7 @@ Expected: FAIL，`maskPhone` 不存在。
     - 昵称：展示 `user.name ?? "未设置昵称"`；`<Input className="mine-input" type="nickname" value={nameInput} placeholder="点击获取或输入昵称" onInput={(e) => setNameInput(e.detail.value)} />` + `<Button className="mine-btn" onClick={handleSaveName}>保存昵称</Button>`。
     - 手机号：`user.phone` 非空显示 `<Text className="mine-phone">{maskPhone(user.phone)}</Text>`，否则 `<Button className="mine-btn" openType="getPhoneNumber" onGetPhoneNumber={handleGetPhoneNumber}>授权手机号</Button>`。
     - `<Button className="mine-logout-btn" onClick={handleLogout}>退出登录</Button>`。
+    - `<Button className="mine-delete-btn" onClick={handleDeleteAccount}>注销账号</Button>`（弱化的危险操作样式）。
 - 事件参数类型：若 Taro Button 事件类型未包含 `chooseAvatar` / `getPhoneNumber` 的 detail 字段，用最小结构类型标注或断言（如 `(e: { detail?: { avatarUrl?: string } })`），确保 `tsc --noEmit` 通过。
 - `index.scss`：沿用现有页面风格（背景 `#f5f6f8`、白色圆角卡片、主色 `#1f6feb`）。
 
@@ -558,9 +589,10 @@ git commit -m "feat: add mine page with wechat login and profile editing"
 
 在现有内容基础上补充：
 
-- 功能说明：「我的」tab：微信登录（`wx.login` code 换 token，本地存储 key `inkstack_token`）、更换头像（`chooseAvatar` + `POST /api/v1/me/avatar`）、保存昵称（`nickname` 输入 + `PATCH /api/v1/me`）、授权手机号（`getPhoneNumber` + `POST /api/v1/me/phone`，需企业主体）、退出登录。
+- 功能说明：「我的」tab：微信登录（`wx.login` code 换 token，本地存储 key `inkstack_token`）、更换头像（`chooseAvatar` + `POST /api/v1/me/avatar`）、保存昵称（`nickname` 输入 + `PATCH /api/v1/me`）、授权手机号（`getPhoneNumber` + `POST /api/v1/me/phone`，需企业主体，绑定后不可自助修改）、退出登录、注销账号（`DELETE /api/v1/me`，二次确认）。
 - 依赖的后端环境变量：`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、`WECHAT_TOKEN_SECRET`（可选，未配置用 `AUTH_SECRET`）；本地联调需在主仓库 `.env.local` 配置 `WECHAT_APP_SECRET` 并在微信开发者工具用真实 AppID 调试登录/手机号能力。
 - Token 失效（401）时页面自动清除本地 token 回到未登录态。
+- 微信后台前置：除 request 合法域名外，还需把 `www.inkstack.online` 配置为 **uploadFile 合法域名**（`Taro.uploadFile` 上传头像用）；并在「用户隐私保护指引」中声明头像（chooseAvatar）、昵称输入、手机号信息，首次调用这些隐私接口时会弹出微信官方隐私授权弹窗。
 
 - [ ] **Step 2: 运行全部自动化检查**
 
