@@ -2,6 +2,7 @@
 // Vercel Blob 对象存储（用于文章封面上传）
 
 export const COVER_PREFIX = "covers/";
+export const AVATAR_PREFIX = "avatars/";
 
 // 限制 4MB，低于 Vercel Serverless 函数 4.5MB 的请求体上限
 export const MAX_UPLOAD_SIZE = 4 * 1024 * 1024;
