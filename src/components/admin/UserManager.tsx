@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { deleteUser, updateUserRole } from "@/app/actions/user";
+import { createUser, deleteUser, updateUserRole } from "@/app/actions/user";
 
 export type AdminUser = {
   id: string;
@@ -29,6 +29,70 @@ export function UserManager({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const [newUser, setNewUser] = useState<{
+    name: string;
+    email: string;
+    password: string;
+    role: "USER" | "ADMIN";
+    autoGeneratePassword: boolean;
+  }>({
+    name: "",
+    email: "",
+    password: "",
+    role: "USER",
+    autoGeneratePassword: false,
+  });
+  const [creating, setCreating] = useState(false);
+  const [createdPassword, setCreatedPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    setCreatedPassword(null);
+    setCopied(false);
+    setCreating(true);
+    try {
+      const result = await createUser({
+        name: newUser.name,
+        email: newUser.email,
+        password: newUser.password,
+        role: newUser.role,
+        autoGeneratePassword: newUser.autoGeneratePassword,
+      });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setMessage(result.message);
+      setCreatedPassword(result.generatedPassword ?? null);
+      setNewUser({
+        name: "",
+        email: "",
+        password: "",
+        role: "USER",
+        autoGeneratePassword: false,
+      });
+      router.refresh();
+    } catch (err) {
+      console.error(err);
+      setError("创建用户失败,请稍后重试");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleCopyPassword = async () => {
+    if (!createdPassword) return;
+    try {
+      await navigator.clipboard.writeText(createdPassword);
+      setCopied(true);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const handleRoleChange = async (user: AdminUser, nextRole: "USER" | "ADMIN") => {
     setError(null);
@@ -106,6 +170,148 @@ export function UserManager({
           {message}
         </p>
       )}
+
+      {createdPassword && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="font-medium">
+            随机密码（仅显示这一次，请复制后转交给用户）：
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <code className="rounded bg-white px-2 py-1 font-mono text-base text-gray-900">
+              {createdPassword}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopyPassword}
+              className="rounded border border-amber-300 bg-white px-3 py-1 text-xs hover:bg-amber-100"
+            >
+              {copied ? "已复制" : "复制"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 新增用户表单 */}
+      <form
+        onSubmit={handleCreate}
+        className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900/40"
+      >
+        <h2 className="mb-4 font-semibold">新增用户</h2>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <label
+              htmlFor="new-user-name"
+              className="mb-1.5 block text-sm font-medium"
+            >
+              昵称（可选）
+            </label>
+            <input
+              id="new-user-name"
+              type="text"
+              maxLength={50}
+              value={newUser.name}
+              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+              placeholder="留空则为未设置昵称"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-user-email"
+              className="mb-1.5 block text-sm font-medium"
+            >
+              邮箱
+            </label>
+            <input
+              id="new-user-email"
+              type="email"
+              required
+              value={newUser.email}
+              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+              placeholder="user@example.com"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-user-role"
+              className="mb-1.5 block text-sm font-medium"
+            >
+              角色
+            </label>
+            <select
+              id="new-user-role"
+              value={newUser.role}
+              onChange={(e) =>
+                setNewUser({
+                  ...newUser,
+                  role: e.target.value === "ADMIN" ? "ADMIN" : "USER",
+                })
+              }
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            >
+              <option value="USER">普通用户</option>
+              <option value="ADMIN">管理员</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-user-password"
+              className="mb-1.5 block text-sm font-medium"
+            >
+              密码
+            </label>
+            <input
+              id="new-user-password"
+              type="password"
+              required={!newUser.autoGeneratePassword}
+              disabled={newUser.autoGeneratePassword}
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              value={newUser.password}
+              onChange={(e) =>
+                setNewUser({ ...newUser, password: e.target.value })
+              }
+              placeholder={
+                newUser.autoGeneratePassword
+                  ? "将自动生成随机密码"
+                  : "至少 8 位"
+              }
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:bg-gray-800"
+            />
+          </div>
+        </div>
+
+        <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+          <input
+            type="checkbox"
+            checked={newUser.autoGeneratePassword}
+            onChange={(e) =>
+              setNewUser({
+                ...newUser,
+                autoGeneratePassword: e.target.checked,
+                password: e.target.checked ? "" : newUser.password,
+              })
+            }
+            className="h-4 w-4 rounded border-gray-300"
+          />
+          自动生成随机密码（创建后显示一次，请妥善转交）
+        </label>
+
+        <div className="mt-4">
+          <button
+            type="submit"
+            disabled={creating}
+            className="rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50 dark:bg-white dark:text-gray-900"
+          >
+            {creating ? "创建中..." : "创建用户"}
+          </button>
+        </div>
+      </form>
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900/40">
         <table className="w-full min-w-[860px] text-left text-sm">
