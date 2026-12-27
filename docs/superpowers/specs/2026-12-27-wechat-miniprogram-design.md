@@ -7,14 +7,16 @@
 
 InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台、Auth.js 登录、评论/点赞/收藏、AI 摘要和访问统计。现在希望新增一个**微信小程序**，让读者在微信内**只读浏览**已发布的文章（列表、标签筛选、搜索、文章详情），后端接口由现有 Next.js 应用提供并部署在 Vercel 上，小程序下载原始 Markdown 在客户端渲染，采用 Taro（React + TypeScript）技术栈，最终在微信公众平台提交审核发布。
 
+小程序作为一个**独立 Git 仓库**维护，与主仓库平级（建议目录/仓库名 `inkstack-miniprogram`）。
+
 小程序名称建议：**墨栈博客**（与站点品牌「墨栈 InkStack」一致，且能说明内容类型；名称在微信公众平台注册时需检测全平台唯一性，备选「墨栈 InkStack」「墨栈技术笔记」）。
 
 ## 2. 范围
 
 ### 目标
 
-- Next.js 端新增 `/api/v1/*` 只读 JSON 接口，返回已发布文章列表、文章详情（原始 Markdown `content`）、标签列表、站点信息。
-- 小程序端（Taro + React + TS）提供首页文章列表（分页 / 下拉刷新 / 触底加载）、标签页、按标签或搜索结果列表页、文章详情页（Markdown 渲染、分享）。
+- 主仓库（Next.js）端新增 `/api/v1/*` 只读 JSON 接口，返回已发布文章列表、文章详情（原始 Markdown `content`）、标签列表、站点信息。
+- 小程序端（独立仓库 `inkstack-miniprogram`，Taro + React + TS）提供首页文章列表（分页 / 下拉刷新 / 触底加载）、标签页、按标签或搜索结果列表页、文章详情页（Markdown 渲染、分享）。
 - 接口数据复用现有数据库与 `src/lib/posts.ts`、`src/lib/settings.ts` 的缓存失效机制（`cacheTag("posts")` / `cacheTag("site-settings")`），后台修改内容后接口缓存能随现有 Server Action 的 `updateTag` 失效。
 - 不影响现有网站与管理后台的任何行为；不新增数据库迁移。
 
@@ -28,15 +30,15 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
 ### 反目标
 
 - 不为了小程序而修改网站现有页面行为或数据结构。
-- 不把小程序依赖装进根项目，避免影响 Vercel 上 Next.js 的构建与部署。
+- 不把小程序代码或依赖放进主仓库，不改成 monorepo，不影响 Vercel 上 Next.js 的构建与部署。
 
 ## 3. 约束与前提
 
 1. **域名与备案**：微信小程序 request 合法域名必须是 HTTPS（无端口）且（大陆主体）完成 ICP 备案。Vercel 自带的 `*.vercel.app` 无法备案，因此需要把已备案的自有域名绑定到 Vercel，并在微信公众平台配置为 request 合法域名。
-2. **图片域名**：小程序展示的封面图、头像来自 Vercel Blob（`*.public.blob.vercel-storage.com`）、GitHub 头像（`avatars.githubusercontent.com`）以及站点自身域名（seed 数据中存在相对路径 `/images/cover-*.svg`、`/images/avatar-*.svg`）。这些域名需要在微信后台配置 downloadFile 合法域名（以微信实际校验为准）。接口返回的图片地址需归一化为**绝对 URL**：以 `/` 开头的相对路径拼上 `NEXT_PUBLIC_APP_URL`（该变量已存在于 `.env.example`），未配置时原样返回，由小程序端用 API base 拼接。
+2. **图片**：封面图、头像、正文图片来自 Vercel Blob（`*.public.blob.vercel-storage.com`）、GitHub 头像（`avatars.githubusercontent.com`）以及站点自身域名（seed 数据中存在相对路径 `/images/cover-*.svg`、`/images/avatar-*.svg`）。接口返回的图片地址需归一化为**绝对 URL**：以 `/` 开头的相对路径拼上 `NEXT_PUBLIC_APP_URL`（该变量已存在于 `.env.example`），未配置时原样返回，由小程序端用 API base 拼接。微信合法域名校验是否拦截外部图片域名存在不确定性，图片是否经主站域名代理见第 5.5 节（方案确认后补写）。
 3. **正文是 Markdown/MDX 混合内容**：数据库 `Post.content` 存放原始 Markdown，且使用了 MDX 自定义组件（seed 数据里已有 `<Callout type="info|warning|error|success">...</Callout>`，此外还有标题、列表、引用、代码块、表格、图片、行内代码等）。接口按用户决定**原样返回 `content`**；小程序端 Markdown 渲染需要预处理 Callout，其余未知 MDX 组件降级为普通文本，不得导致白屏或崩溃。
 4. **只读接口只暴露已发布文章**：现有 `getPostBySlug`（`src/lib/posts.ts`）按 slug 查询时**没有过滤 `published`**，不能直接用于小程序详情接口；API 必须只返回 `published: true` 的文章，草稿返回 404。
-5. **根项目构建隔离**：根 `tsconfig.json` 的 `include` 为 `**/*.ts` / `**/*.tsx`，`eslint.config.mjs` 未忽略子目录。新增 `miniprogram/` 后必须在根 tsconfig 的 `exclude` 和 eslint 的 `globalIgnores` 中排除，保证 `next build` 类型检查与 lint 不被 Taro 项目影响。仓库不是 npm workspace，`miniprogram/` 拥有独立 `package.json`、tsconfig 与 node_modules。
+5. **独立仓库**：小程序代码不在主仓库内，位于与主仓库平级的独立目录 `inkstack-miniprogram/`（独立 Git 仓库、独立 `package.json` / tsconfig / node_modules / 构建产物）。主仓库不需要改动 tsconfig、eslint、.gitignore；两个仓库之间只通过本设计文档第 5 节的 HTTP 接口约定协作，接口类型由小程序仓库单独声明。不使用 npm workspaces / monorepo / git submodule。
 6. **Next.js 16 Cache Components**：项目开启了 `cacheComponents: true`，GET Route Handler 默认在请求时执行，可用 `"use cache"` 辅助函数 + `cacheTag` / `cacheLife` 缓存数据（`"use cache"` 不能直接写在 Handler 函数体内，需提取到辅助函数）。
 7. **小程序名称/类目**：名称与简介、服务类目需在微信后台提交审核时保持一致；主体类型（个人 / 企业）会影响可选服务类目，注册前需确认。
 
@@ -44,18 +46,24 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
 
 ### 4.1 正文传输方式
 
-- 方案 A：服务端复用现有 MDX + Shiki 渲染成 HTML 返回，小程序用 `<rich-text>` 展示。与网页一致，但 Callout/代码块样式要另行转成 rich-text 可用的内联样式，且受 rich-text 标签与样式支持限制。
-- **方案 B（已选）**：接口返回原始 Markdown `content`，小程序端自行解析渲染。后端最薄，渲染逻辑与依赖都收在小程序目录内，便于独立演进。
+- 方案 A：服务端复用现有 MDX + Shiki 渲染成 HTML 返回，小程序展示。与网页一致，但 Callout/代码块样式要另行转换，且受小程序渲染能力限制。
+- **方案 B（已选）**：接口返回原始 Markdown `content`，小程序端自行解析渲染。后端最薄，渲染逻辑与依赖都收在小程序仓库内，便于独立演进。
 
-### 4.2 小程序技术栈
+### 4.2 仓库组织
+
+- **两个独立仓库（已选）**：主仓库保持不变，新建平级仓库 `inkstack-miniprogram`。Vercel 只构建主仓库，小程序仓库独立构建后上传微信。代价是接口字段改动需两个仓库同步，不能一次提交联动修改。
+- Monorepo（单仓库多项目，可配 workspaces / Turborepo / Nx）：两个项目放同一仓库（如 `apps/web`、`apps/miniprogram`、`packages/shared`），可共享接口类型、一次提交联动改动；但需要重构主仓库目录、调整 Vercel Root Directory，Taro 对 workspace 依赖提升较敏感（pnpm 常需 `node-linker=hoisted`），且与「小程序单独成库、与主仓库平级」的要求冲突。
+- git submodule：在主仓库引用小程序仓库，增加子模块操作负担，不推荐。
+
+### 4.3 小程序技术栈
 
 - 原生微信小程序：包体小、无额外工具链，但组件与类型复用较差。
 - **Taro 4 + React + TypeScript（已选）**：与主站技术栈一致，组件化与类型支持好，可编译为微信小程序。
 - `web-view` 嵌入现有网站：改动最小，但个人主体不支持、需配置业务域名和校验文件，也不是「调用接口展示」。
 
-### 4.3 缓存
+### 4.4 缓存
 
-沿用网站现有缓存标签：内容类接口（文章列表、文章详情、标签）使用 `cacheTag("posts")`，站点信息复用 `getSiteSettings()` 的 `cacheTag("site-settings")`。后台文章/标签/评论的 Server Action 已调用 `updateTag("posts")`，设置修改已调用 `updateTag("site-settings")`，因此接口缓存会自动失效，无需改动现有 Server Action。
+沿用网站现有缓存标签：内容类接口（文章列表、文章详情正文、标签）使用 `cacheTag("posts")`，站点信息复用 `getSiteSettings()` 的 `cacheTag("site-settings")`。后台文章/标签/评论的 Server Action 已调用 `updateTag("posts")`，设置修改已调用 `updateTag("site-settings")`，因此接口缓存会自动失效，无需改动现有 Server Action。
 
 ## 5. 后端接口设计（Next.js Route Handlers）
 
@@ -75,7 +83,7 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
 
 ### 5.2 `GET /api/v1/tags`
 
-- 返回 `{ "data": [{ id, name, slug, description, color, postCount }] }`，`postCount` 为该标签下**已发布**文章数；按 `postCount` 降序、`name` 升序排列。
+- 返回 `{ "data": [{ id, name, slug, description, color, postCount }] }`，`postCount` 为该标签下**已发布**文章数；**只返回 `postCount > 0` 的标签**（仅被草稿使用的标签不展示，避免点击后永远是空列表），按 `postCount` 降序、`name` 升序排列。
 - 新增只读查询（如 `getPublicTags()`，放在 `src/lib/posts.ts` 或新模块），不改变现有 `getTags()`（后台用）的返回结构。
 - 用 `"use cache"` 辅助函数包裹并 `cacheTag("posts")`。
 
@@ -124,16 +132,42 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
     }
   }
   ```
-- 请求时异步调用现有 `incrementViewCount(post.id)` 累加浏览量（失败仅记录日志，不影响响应）；返回的 `viewCount` 为累加前的值。做法与网站详情页一致。
-- 文章内容查询可缓存在 `"use cache"` + `cacheTag("posts")` 的辅助函数中；浏览量写操作放在缓存外，并确保 Handler 在请求时执行（非缓存路径的数据库写会使预渲染终止，必要时显式 `await connection()`）。
+- **缓存与浏览量**：文章正文与元数据走 `"use cache"` + `cacheTag("posts")` 的辅助函数缓存；`viewCount` 不放进缓存——请求时单独读取当前 `viewCount` 并异步调用现有 `incrementViewCount(post.id)`（失败仅记录日志，不影响响应），返回的是读取到的累加前值。这样正文可缓存，计数保持新鲜且语义明确。写操作确保 Handler 在请求时执行（必要时显式 `await connection()`）。
 
-## 6. 小程序端设计（Taro）
+### 5.5 图片地址处理（待确认）
 
-目录：`miniprogram/`。技术栈：Taro 最新稳定版 4.x（React + TypeScript），不引入重型 UI 组件库，使用自定义 WXSS 基础样式；不引入状态管理库，用 React hooks。
+微信对服务器域名的白名单校验以微信后台实际规则为准。Vercel Blob 与 GitHub 头像域名无法由用户完成 ICP 备案，因此需要在两种做法中确认一种：
+
+- 在主站新增同域图片代理接口（例如 `GET /api/v1/images?url=...`，仅允许白名单主机、校验内容类型、设置长缓存与防 SSRF），接口返回的封面/头像/正文图片地址统一指向已备案域名；
+- 或直接返回外部 https 图片地址，在关闭「不校验合法域名」后实测小程序 `<image>` 与正文图片能否正常加载，受限时再补代理。
+
+确认后补写本节的接口路径、白名单、缓存头、错误码与正文 Markdown 内图片地址的改写规则。
+
+## 6. 小程序端设计（Taro，独立仓库 `inkstack-miniprogram`）
+
+技术栈：Taro 最新稳定版 4.x（React + TypeScript），不引入重型 UI 组件库，使用自定义 WXSS 基础样式；不引入状态管理库，用 React hooks。
 
 ### 6.1 目录与配置
 
-- `miniprogram/package.json`：scripts 含 `dev:weapp`、`build:weapp`；依赖仅放小程序所需包（Taro 相关、`markdown-it`、`highlight.js` 等）。
+仓库内目录（示意）：
+
+```
+inkstack-miniprogram/
+├── package.json            # scripts: dev:weapp / build:weapp
+├── project.config.json     # appid 占位，注册后替换
+├── config/                 # Taro 构建配置
+├── .env.development        # TARO_APP_API_BASE=http://localhost:3000
+├── .env.production         # TARO_APP_API_BASE=https://<已备案域名>
+├── src/
+│   ├── app.config.ts       # 页面与 tabBar 配置
+│   ├── pages/              # 首页 / 标签 / 列表 / 详情
+│   ├── services/           # request.ts、api.ts
+│   ├── components/         # MarkdownView 等
+│   ├── utils/              # markdown.ts 等
+│   └── types/api.ts        # 按设计文档第 5 节声明接口类型
+└── README.md               # 本地联调、构建、域名配置与提审步骤
+```
+
 - `.env.development`：`TARO_APP_API_BASE=http://localhost:3000`（微信开发者工具中勾选「不校验合法域名」用于本地联调）。
 - `.env.production`：`TARO_APP_API_BASE=https://<已备案域名>`（提交审核用）。
 - `project.config.json`：`appid` 使用占位值，由用户注册小程序后在微信开发者工具中替换；`setting.urlCheck` 保持默认开启（正式发布必须校验合法域名）。
@@ -152,58 +186,67 @@ InkStack 是一个 Next.js 16 全栈技术博客，已有网站、管理后台�
 ### 6.3 数据层与服务
 
 - `src/services/request.ts`：封装 `Taro.request`，base URL 取 `process.env.TARO_APP_API_BASE`，超时 10 秒，统一解析 `{ data }` / `{ error }`，抛出带中文消息的错误。
-- `src/services/api.ts`：`fetchSite()`、`fetchPosts(params)`、`fetchPost(slug)`、`fetchTags()`；`src/types/api.ts` 定义与后端响应字段对齐的 TypeScript 类型（接口与小程序是独立包，类型在小程序侧重复声明并注明来源）。
+- `src/services/api.ts`：`fetchSite()`、`fetchPosts(params)`、`fetchPost(slug)`、`fetchTags()`；`src/types/api.ts` 定义与后端响应字段对齐的 TypeScript 类型（两个仓库独立，类型在小程序侧重复声明并注明以设计文档接口约定为准）。
 - 图片 URL 兜底：接口返回的图片若仍是相对路径（`/` 开头），前端拼上 API base。
 
 ### 6.4 Markdown 渲染
 
-`src/utils/markdown.ts` 提供 `renderMarkdown(md: string): string`，输出适合 Taro `<RichText>` 的 HTML 字符串：
+采用**基于 token 的原生组件渲染**，而不是把整篇 HTML 字符串塞进单个 `<RichText>`：weapp `<rich-text>` 不支持外部 class 样式、内部无法绑定点击事件，长代码行也难以可靠横向滚动；原生组件可控性更好。
 
-- 用 `markdown-it` 解析常见 Markdown 语法：标题、段落、加粗/斜体/删除线、有序/无序列表、引用、表格、分隔线、图片、行内代码、链接、围栏代码块。
-- **Callout 预处理**：把 `<Callout type="info|warning|error|success">...</Callout>` 转换成带 emoji 图标、背景色/边框等内联样式的 HTML 提示块（与网站 `Callout` 组件语义一致）；其他未知 MDX 组件（如 `<SomeComponent>`）转为转义后的文本显示，不报错、不空白。
-- **代码块高亮**：用 `highlight.js` 着色，并把 token 类名映射为内联 `style`（weapp `<rich-text>` 不支持外部 class 样式），外层 `<pre>` 使用等宽、深色背景、横向滚动（`overflow-x: auto`）。
-- **样式内联化**：RichText 不支持 class 样式，所有排版样式（标题字号、段落间距、引用左边框、表格边框、图片 `max-width:100%;height:auto` 等）都写入内联 `style`。
-- 已知限制：RichText 内无法绑定点击事件，外链不可点击（显示为文本或附带复制提示，由实现者选择）；不渲染自定义交互组件。
+- `src/utils/markdown.ts` 用 `markdown-it` 的 token 流（`md.parse(...)`）输出结构化节点；`src/components/MarkdownView` 把节点渲染为 Taro 组件树：
+  - 块级：标题（`Text` + 字号样式）、段落（`View`/`Text`）、引用（`View` + 左边框）、有序/无序列表（`View` 行 + 序号/圆点，支持嵌套）、代码块（横向 `ScrollView` + 等宽 `Text`，用 `highlight.js` 按 token 着色，主题样式放在 WXSS 中）、表格（横向 `ScrollView` + `View` 行列）、分隔线（`View`）、图片（`Image` 宽度自适应 + 点击 `Taro.previewImage`）。
+  - 行内：加粗、斜体、删除线、行内代码对应 `Text` 样式；链接指向本站文章（相对路径 `/blog/<slug>` 或同域名的文章 URL）时点击跳转小程序文章详情页，外链点击复制链接并提示。
+- **Callout 预处理**：把 `<Callout type="info|warning|error|success">...</Callout>` 解析为提示块组件（emoji 图标 + 类型配色 + 内部 Markdown 子渲染，与网站 `Callout` 语义一致）；其他未知 MDX 组件降级为普通文本，不报错、不空白。
+- 图片地址归一化：正文 Markdown 里的图片可能是相对路径或外链，渲染前按接口 base / 图片代理规则统一处理。
 
 ### 6.5 小程序注册与发布（用户操作部分）
 
 1. 在微信公众平台注册小程序，名称建议「墨栈博客」，选择与博客内容一致的服务类目并填写简介。
-2. 用注册得到的 AppID 替换 `miniprogram/project.config.json` 中的占位值。
-3. 把已备案自有域名绑定到 Vercel，在微信后台「开发管理 → 开发设置 → 服务器域名」配置 request 合法域名（该域名）与 downloadFile 合法域名（图片域名）。
-4. 本地 `npm run build:weapp` 后，用微信开发者工具导入 `miniprogram/` 目录、预览并上传版本，在微信公众平台提交审核。
+2. 用注册得到的 AppID 替换 `inkstack-miniprogram/project.config.json` 中的占位值。
+3. 把已备案自有域名绑定到 Vercel，在微信后台「开发管理 → 开发设置 → 服务器域名」配置 request 合法域名（该域名）；如采用图片代理方案，图片统一走该域名，无需额外配置 downloadFile 合法域名；如采用外链方案，需按实测结果配置或回退到代理方案。
+4. 本地启动主站 `npm run dev` 联调；在小程序仓库 `npm run build:weapp` 后，用微信开发者工具导入 `inkstack-miniprogram/` 目录、预览并上传版本，在微信公众平台提交审核。
 
-## 7. 根仓库改动
+## 7. 两个仓库的改动范围
 
-- `tsconfig.json`：`exclude` 增加 `"miniprogram"`。
-- `eslint.config.mjs`：`globalIgnores` 增加 `"miniprogram/**"`。
-- `.gitignore`：增加 `/miniprogram/node_modules`、`/miniprogram/dist`、`/miniprogram/.swc`、`/miniprogram/.temp` 等 Taro 产物。
-- `README.md`：补充小程序目录说明、本地开发（先启动 Next.js dev，再在 `miniprogram` 中安装依赖并运行 `dev:weapp`）、构建、域名配置与提审步骤。
-- 不修改根 `package.json` 依赖与 `build` 脚本；Vercel 构建保持现状。
+主仓库 `fullstack-blog`：
+
+- 新增 `src/app/api/v1/**` Route Handler 及配套的查询、zod 校验、序列化辅助代码（必要时在 `src/lib` 或 `src/lib/api` 下新增模块）。
+- 如确认图片代理方案，新增同域图片代理 Route Handler。
+- `README.md` 增加小程序仓库说明（仓库地址、接口约定、本地联调方式）。
+- 不修改现有页面、Server Action、数据库结构、依赖与构建脚本；无需改动 tsconfig / eslint / .gitignore。
+
+小程序仓库 `inkstack-miniprogram`（新建，与主仓库平级，独立 Git 仓库）：
+
+- 完整的 Taro 4 + React + TypeScript 工程（package.json、tsconfig、config、project.config.json、`.env.development` / `.env.production`）。
+- 页面、服务层、类型、Markdown 渲染组件与样式。
+- `README.md`：本地开发（先启动主站 dev server，再 `npm install && npm run dev:weapp`）、构建、域名配置、微信开发者工具导入与提审步骤。
+- 不依赖主仓库任何代码；不采用 monorepo / workspaces / git submodule。
 
 ## 8. 验证方式
 
-后端：
+后端（主仓库）：
 
 - `npm run lint`、`npx tsc --noEmit`、`npm run build` 通过。
 - 本地 `npm run dev` 后用 `curl` 冒烟验证：
-  - `GET /api/v1/site`、`/api/v1/tags` 返回正确结构；
+  - `GET /api/v1/site`、`/api/v1/tags` 返回正确结构，零发布文章数的标签不出现；
   - `GET /api/v1/posts` 分页、`tag`、`search` 筛选正确，非法 `pageSize`/`tag` 返回 400；
   - `GET /api/v1/posts/<草稿 slug>` 返回 404，已发布 slug 返回内容与原始 Markdown；
-  - 详情接口调用后 `viewCount` 递增；
-  - 相对图片地址被转为绝对 URL（配置 `NEXT_PUBLIC_APP_URL` 时）；
+  - 详情接口调用后 `viewCount` 递增，且返回值为累加前的实时值；
+  - 相对图片地址被转为绝对 URL（配置 `NEXT_PUBLIC_APP_URL` 时）；若采用图片代理，代理接口白名单、缓存头、非法 URL 拒绝均正确；
   - 后台修改文章/设置后接口缓存失效、返回最新数据。
+- 确认没有改动网站现有页面与构建配置。
 
-小程序：
+小程序（`inkstack-miniprogram` 仓库）：
 
-- `cd miniprogram && npm install && npm run build:weapp` 构建成功。
-- 在微信开发者工具中导入预览（本地接口需勾选「不校验合法域名」），验证：首页分页/下拉刷新/触底加载/搜索、标签页跳转筛选、文章详情 Markdown 渲染（标题、列表、引用、表格、代码高亮、Callout、图片）、分享、404 与网络错误提示。
-- 验证 seed 中的 `.svg` 封面/头像在小程序 `<image>` 与正文中的显示效果；若不支持，需在实现中做兼容（如回退默认封面或提示用户使用位图封面）。
+- `npm install && npm run build:weapp` 构建成功，TypeScript 检查通过。
+- 在微信开发者工具中导入 `inkstack-miniprogram/` 预览（本地接口需勾选「不校验合法域名」；正式校验开启状态下再测一次图片与接口域名），验证：首页分页/下拉刷新/触底加载/搜索、标签页跳转筛选、文章详情 Markdown 渲染（标题、列表、引用、表格、代码块横向滚动与高亮、Callout、图片预览、站内链接跳转、外链复制）、分享、404 与网络错误提示。
+- 验证 seed 中的 `.svg` 封面/头像在小程序 `<Image>` 与正文中的显示效果；若不支持，需做兼容（如回退默认封面或提示使用位图封面）。
 
 ## 9. 留给实现者的决定
 
-- Taro 初始化模板参数（是否使用 TypeScript 模板、Webpack5 等构建配置细节）与具体依赖版本。
+- Taro 初始化模板参数（TypeScript 模板、构建器配置细节）与具体依赖版本。
 - 后端 API 代码组织：Route Handler 与序列化/校验辅助函数的具体文件位置与命名；API 专用详情查询的实现方式（新增 `getPublishedPostBySlug` 等）及缓存辅助函数的拆分。
 - 接口响应中 `publishedAt` 为空的处理已在文中说明（返回 null，前端回退 `createdAt`），具体前端展示格式由实现者决定。
 - 小程序的视觉风格细节（配色、卡片样式、间距）、tabBar 占位图标制作方式、搜索交互的具体形式。
-- Markdown 渲染中 highlight.js 主题到内联样式的映射范围、外链的降级展示方式。
-- 测试框架是否引入：项目目前没有测试设施；建议至少为 Markdown 预处理、参数校验、URL 归一化等纯函数补充单测（如无可引入 vitest），或在实现计划中明确以 lint/tsc/build + curl + 开发者工具人工验证为准。
+- Markdown 渲染中子节点的具体组件拆分方式、`highlight.js` 主题样式在 WXSS 中的映射范围、外链复制提示的交互形式。
+- 测试框架是否引入：项目目前没有测试设施；建议至少为 Markdown 解析/预处理、参数校验、URL 归一化等纯函数补充单测（如无可引入 vitest），或在实现计划中明确以 lint/tsc/build + curl + 开发者工具人工验证为准。
