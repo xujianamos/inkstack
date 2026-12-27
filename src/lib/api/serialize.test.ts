@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { serializePostDetail, serializePostSummary, serializeSite, serializeTag } from "./serialize";
+
+const BASE = "https://blog.example.com";
+const tag = { id: "t1", name: "Next.js", slug: "nextjs", color: "#000000", description: null };
+const cover = "https://abc.public.blob.vercel-storage.com/c.png";
+const createdAt = new Date("2026-12-01T00:00:00.000Z");
+
+const summarySource = {
+  id: "p1",
+  title: "标题",
+  slug: "hello",
+  excerpt: null,
+  coverImage: cover,
+  publishedAt: new Date("2026-12-20T01:00:00.000Z"),
+  createdAt,
+  readingTime: 8,
+  viewCount: 1280,
+  tags: [{ tag }],
+  author: { name: "陈博", image: "/images/avatar-admin.svg" },
+};
+
+describe("serializePostSummary", () => {
+  it("maps fields, flattens tags and normalizes urls", () => {
+    expect(serializePostSummary(summarySource, { baseUrl: BASE })).toEqual({
+      id: "p1",
+      title: "标题",
+      slug: "hello",
+      excerpt: null,
+      coverImage: `${BASE}/api/v1/images?url=${encodeURIComponent(cover)}`,
+      publishedAt: "2026-12-20T01:00:00.000Z",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      readingTime: 8,
+      viewCount: 1280,
+      tags: [{ id: "t1", name: "Next.js", slug: "nextjs", color: "#000000" }],
+      author: { name: "陈博", image: `${BASE}/images/avatar-admin.svg` },
+    });
+  });
+
+  it("keeps null publishedAt and null coverImage", () => {
+    const result = serializePostSummary(
+      { ...summarySource, coverImage: null, publishedAt: null, tags: [], author: { name: null, image: null } },
+      { baseUrl: BASE },
+    );
+    expect(result.coverImage).toBeNull();
+    expect(result.publishedAt).toBeNull();
+    expect(result.tags).toEqual([]);
+    expect(result.author).toEqual({ name: null, image: null });
+  });
+});
+
+describe("serializePostDetail", () => {
+  it("keeps raw markdown content and uses the live viewCount", () => {
+    const content = '# 标题\n\n<Callout type="info">\n提示\n</Callout>';
+    const detail = serializePostDetail(
+      {
+        id: "p1",
+        title: "标题",
+        slug: "hello",
+        content,
+        excerpt: "摘要",
+        coverImage: null,
+        publishedAt: null,
+        createdAt,
+        updatedAt: new Date("2026-12-21T00:00:00.000Z"),
+        readingTime: 8,
+        tags: [{ tag }],
+        author: { name: "陈博", image: null, bio: "简介" },
+      },
+      { baseUrl: BASE, viewCount: 42 },
+    );
+    expect(detail.content).toBe(content);
+    expect(detail.viewCount).toBe(42);
+    expect(detail.publishedAt).toBeNull();
+    expect(detail.updatedAt).toBe("2026-12-21T00:00:00.000Z");
+    expect(detail.author).toEqual({ name: "陈博", image: null, bio: "简介" });
+    expect(detail.tags).toEqual([{ id: "t1", name: "Next.js", slug: "nextjs", color: "#000000" }]);
+  });
+});
+
+describe("serializeSite", () => {
+  it("normalizes the default cover and keeps title/description", () => {
+    expect(
+      serializeSite(
+        { siteTitle: "墨栈 InkStack", siteDescription: "desc", defaultCoverImage: "/images/cover.svg" },
+        { baseUrl: BASE },
+      ),
+    ).toEqual({
+      siteTitle: "墨栈 InkStack",
+      siteDescription: "desc",
+      defaultCoverImage: `${BASE}/images/cover.svg`,
+    });
+  });
+});
+
+describe("serializeTag", () => {
+  it("keeps description and postCount", () => {
+    expect(serializeTag({ ...tag, description: "描述", postCount: 3 })).toEqual({
+      id: "t1",
+      name: "Next.js",
+      slug: "nextjs",
+      color: "#000000",
+      description: "描述",
+      postCount: 3,
+    });
+  });
+});
