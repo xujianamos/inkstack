@@ -32,6 +32,15 @@ const NAV_GROUPS: AdminNavGroup[] = [
           </svg>
         ),
       },
+      {
+        href: "/admin/analytics",
+        label: "访问分析",
+        icon: (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden>
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+          </svg>
+        ),
+      },
     ],
   },
   {
