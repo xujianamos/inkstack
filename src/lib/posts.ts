@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { cache } from "react";
+import type { PublicTag } from "@/lib/api/serialize";
 
-interface GetPostsOptions {
+export interface GetPostsOptions {
   page?: number;
   pageSize?: number;
   tagSlug?: string;
@@ -175,4 +176,74 @@ export async function getTags() {
     orderBy: { name: "asc" },
     select: { id: true, name: true, color: true },
   });
+}
+
+/**
+ * 公开标签列表（仅包含有已发布文章的标签），供小程序 API 使用
+ */
+export const getPublicTags = cache(async (): Promise<PublicTag[]> => {
+  const tags = await db.tag.findMany({
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      color: true,
+      posts: {
+        where: { post: { published: true } },
+        select: { postId: true },
+      },
+    },
+    orderBy: { name: "asc" },
+  });
+
+  return tags
+    .map((tag) => ({
+      id: tag.id,
+      name: tag.name,
+      slug: tag.slug,
+      description: tag.description,
+      color: tag.color,
+      postCount: tag.posts.length,
+    }))
+    .filter((tag) => tag.postCount > 0)
+    .sort((a, b) => b.postCount - a.postCount || a.name.localeCompare(b.name));
+});
+
+/**
+ * 按 slug 获取已发布文章详情（小程序 API 专用，不包含评论/点赞/收藏/浏览量）
+ */
+export const getPublishedPostBySlug = cache(async (slug: string) => {
+  return db.post.findFirst({
+    where: { slug, published: true },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      content: true,
+      excerpt: true,
+      coverImage: true,
+      publishedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      readingTime: true,
+      tags: {
+        include: {
+          tag: { select: { id: true, name: true, slug: true, color: true } },
+        },
+      },
+      author: { select: { name: true, image: true, bio: true } },
+    },
+  });
+});
+
+/**
+ * 读取文章当前浏览量（不走缓存，供小程序详情接口返回实时值）
+ */
+export async function getPostViewCount(postId: string): Promise<number | null> {
+  const row = await db.post.findUnique({
+    where: { id: postId },
+    select: { viewCount: true },
+  });
+  return row?.viewCount ?? null;
 }
