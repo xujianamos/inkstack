@@ -1,0 +1,217 @@
+// prisma/schema.prisma
+
+// 1. 生成器配置:告诉 Prisma 生成什么语言的客户端
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 2. 数据源配置:指定数据库类型(连接串在 prisma.config.ts 中配置)
+datasource db {
+  provider = "postgresql"
+}
+
+// 3. 枚举类型:用户角色
+enum Role {
+  USER   // 普通用户
+  ADMIN  // 管理员
+}
+
+// ==================== 核心模型 ====================
+
+// 用户模型
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?   // 邮箱密码登录的 bcrypt 哈希（OAuth 用户可为空）
+  bio           String?   @db.Text
+  website       String?
+  github        String?
+  role          Role      @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // 关联关系
+  accounts  Account[]
+  sessions  Session[]
+  posts     Post[]
+  comments  Comment[]
+  likes     Like[]
+  bookmarks Bookmark[]
+
+  @@map("users")
+}
+
+// 文章模型
+model Post {
+  id          String     @id @default(cuid())
+  title       String
+  slug        String     @unique
+  content     String     @db.Text
+  excerpt     String?    // AI 生成的摘要
+  coverImage  String?
+  published   Boolean    @default(false)
+  featured    Boolean    @default(false)
+  viewCount   Int        @default(0)
+  readingTime Int?       // 预计阅读时间(分钟)
+  authorId    String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  publishedAt DateTime?
+
+  // 关联关系
+  author    User       @relation(fields: [authorId], references: [id])
+  tags      PostTag[]
+  comments  Comment[]
+  likes     Like[]
+  bookmarks Bookmark[]
+
+  // 索引优化查询性能
+  @@index([slug])
+  @@index([published])
+  @@index([createdAt])
+  @@map("posts")
+}
+
+// 标签模型
+model Tag {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  color       String    @default("#6366f1")
+
+  posts PostTag[]
+
+  @@map("tags")
+}
+
+// 文章-标签多对多关系表
+model PostTag {
+  postId String
+  tagId  String
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@map("post_tags")
+}
+
+// 评论模型(支持嵌套回复)
+model Comment {
+  id        String   @id @default(cuid())
+  content   String   @db.Text
+  authorId  String
+  postId    String
+  parentId  String?  // 父评论 ID,用于嵌套评论
+  approved  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author   User      @relation(fields: [authorId], references: [id])
+  post     Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies  Comment[] @relation("CommentReplies")
+
+  @@index([postId])
+  @@index([approved])
+  @@map("comments")
+}
+
+// 点赞模型
+model Like {
+  userId String
+  postId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@map("likes")
+}
+
+// 收藏模型
+model Bookmark {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@map("bookmarks")
+}
+
+// ==================== Auth.js 所需模型 ====================
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ==================== 站点设置与操作日志 ====================
+
+// 站点设置（单行记录，id 固定为 "default"）
+model SiteSetting {
+  id                String   @id @default("default")
+  siteTitle         String   @default("墨栈 InkStack")
+  siteDescription   String   @default("分享 Next.js、React、TypeScript 等现代 Web 开发技术")
+  defaultCoverImage String?
+  navLinks          String?  @db.Text // JSON 数组：[{ "label": "首页", "href": "/" }]
+  updatedAt         DateTime @updatedAt
+
+  @@map("site_settings")
+}
+
+// 操作日志（登录、内容变更、权限变更等）
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorName String?
+  action    String
+  target    String?
+  detail    String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}

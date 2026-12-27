@@ -1,0 +1,269 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createPost, updatePost } from "@/app/actions/post";
+import { generateExcerpt } from "@/app/actions/ai";
+
+export type PostFormTag = {
+  id: string;
+  name: string;
+  color: string;
+};
+
+export type PostFormPost = {
+  id: string;
+  title: string;
+  content: string;
+  excerpt: string;
+  coverImage: string;
+  published: boolean;
+  featured: boolean;
+  tagIds: string[];
+};
+
+interface PostFormProps {
+  tags: PostFormTag[];
+  post?: PostFormPost;
+}
+
+export function PostForm({ tags, post }: PostFormProps) {
+  const router = useRouter();
+
+  const [title, setTitle] = useState(post?.title ?? "");
+  const [content, setContent] = useState(post?.content ?? "");
+  const [excerpt, setExcerpt] = useState(post?.excerpt ?? "");
+  const [coverImage, setCoverImage] = useState(post?.coverImage ?? "");
+  const [tagIds, setTagIds] = useState<string[]>(post?.tagIds ?? []);
+  const [published, setPublished] = useState(post?.published ?? false);
+  const [featured, setFeatured] = useState(post?.featured ?? false);
+  const [loading, setLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggleTag = (tagId: string) => {
+    setTagIds((prev) =>
+      prev.includes(tagId)
+        ? prev.filter((id) => id !== tagId)
+        : [...prev, tagId],
+    );
+  };
+
+  const handleGenerateExcerpt = async () => {
+    setError(null);
+
+    if (!content.trim()) {
+      setError("请先填写文章内容,再生成摘要");
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const generated = await generateExcerpt(content);
+      setExcerpt(generated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "生成摘要失败,请稍后重试");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+
+    try {
+      const input = {
+        title,
+        content,
+        excerpt,
+        coverImage,
+        tagIds,
+        published,
+        featured,
+      };
+
+      const result = post
+        ? await updatePost(post.id, input)
+        : await createPost(input);
+
+      if (!result.success) {
+        setError(result.error || "保存失败,请稍后重试");
+        return;
+      }
+
+      router.push("/admin/posts");
+      router.refresh();
+    } catch (err) {
+      console.error(err);
+      setError("保存失败,请稍后重试");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
+
+      {/* 标题 */}
+      <div>
+        <label htmlFor="post-title" className="mb-2 block text-sm font-medium">
+          标题
+        </label>
+        <input
+          id="post-title"
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          required
+          maxLength={200}
+          placeholder="输入文章标题"
+          className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+        />
+      </div>
+
+      {/* 摘要 */}
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <label htmlFor="post-excerpt" className="text-sm font-medium">
+            摘要
+          </label>
+          <button
+            type="button"
+            onClick={handleGenerateExcerpt}
+            disabled={generating}
+            className="text-sm text-blue-600 hover:underline disabled:opacity-50"
+          >
+            {generating ? "AI 生成中..." : "✨ AI 生成摘要"}
+          </button>
+        </div>
+        <textarea
+          id="post-excerpt"
+          value={excerpt}
+          onChange={(e) => setExcerpt(e.target.value)}
+          rows={3}
+          maxLength={500}
+          placeholder="留空则自动生成(AI 不可用时截取正文前 150 字)"
+          className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+        />
+      </div>
+
+      {/* 封面图 */}
+      <div>
+        <label htmlFor="post-cover" className="mb-2 block text-sm font-medium">
+          封面图地址
+        </label>
+        <input
+          id="post-cover"
+          type="text"
+          value={coverImage}
+          onChange={(e) => setCoverImage(e.target.value)}
+          placeholder="/images/cover-1.svg 或 https://...（留空使用站点默认封面）"
+          className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+        />
+      </div>
+
+      {/* 标签 */}
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium">标签(至少选择一个)</legend>
+        <div className="flex flex-wrap gap-2">
+          {tags.map((tag) => {
+            const selected = tagIds.includes(tag.id);
+            return (
+              <label
+                key={tag.id}
+                className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                  selected
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  onChange={() => toggleTag(tag.id)}
+                  className="sr-only"
+                />
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: tag.color }}
+                />
+                {tag.name}
+              </label>
+            );
+          })}
+        </div>
+        {tags.length === 0 && (
+          <p className="mt-2 text-sm text-amber-600">
+            还没有标签,请先执行 npm run db:seed 初始化标签。
+          </p>
+        )}
+      </fieldset>
+
+      {/* 正文 */}
+      <div>
+        <label htmlFor="post-content" className="mb-2 block text-sm font-medium">
+          正文（Markdown，至少 100 字符）
+        </label>
+        <textarea
+          id="post-content"
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          required
+          rows={20}
+          placeholder="使用 Markdown 编写文章内容..."
+          className="w-full rounded-lg border border-gray-300 px-4 py-3 font-mono text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+        />
+      </div>
+
+      {/* 状态 */}
+      <div className="flex flex-wrap items-center gap-6">
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={published}
+            onChange={(e) => setPublished(e.target.checked)}
+            className="h-4 w-4"
+          />
+          发布文章
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={featured}
+            onChange={(e) => setFeatured(e.target.checked)}
+            className="h-4 w-4"
+          />
+          设为精选
+        </label>
+      </div>
+
+      {/* 操作 */}
+      <div className="flex items-center gap-3 border-t pt-6">
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-lg bg-gray-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+        >
+          {loading ? "保存中..." : post ? "保存修改" : "创建文章"}
+        </button>
+        <Link
+          href="/admin"
+          className="rounded-lg border border-gray-300 px-6 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          取消
+        </Link>
+      </div>
+    </form>
+  );
+}
