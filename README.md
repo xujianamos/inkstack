@@ -199,6 +199,7 @@ npm run dev
 ### 2. 媒体存储（Vercel Blob）
 
 - 在 Vercel 项目的 **Storage** 中创建 Blob Store 并关联项目，自动注入 `BLOB_READ_WRITE_TOKEN`
+- **Access 必须选择 Public**：Vercel 新建 Blob Store 默认是 Private，且创建后无法修改访问模式；Private Store 会报错 `Cannot use public access on a private store`，且图片无法被网站/小程序公开访问，需要新建一个 Public Store 并重新关联
 - 图片存储在 Blob 的 `media/` 前缀下，`next.config.ts` 已允许 `*.public.blob.vercel-storage.com` 的图片域名
 - 单张图片限制 4MB（避开 Vercel Serverless 4.5MB 请求体上限）；本地开发也需要该 token 才能上传
 
