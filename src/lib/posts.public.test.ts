@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { findMany, findFirst, findUnique } = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  findFirst: vi.fn(),
+  findUnique: vi.fn(),
+}));
+
+vi.mock("@/lib/db", () => ({
+  db: {
+    tag: { findMany },
+    post: { findFirst, findUnique, findMany: vi.fn(), count: vi.fn() },
+  },
+}));
+
+import { getPostViewCount, getPublicTags, getPublishedPostBySlug } from "./posts";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("getPublicTags", () => {
+  it("drops tags without published posts and sorts by postCount desc then name asc", async () => {
+    findMany.mockResolvedValue([
+      { id: "t1", name: "React", slug: "react", description: null, color: "#0ea5e9", posts: [{ postId: "p1" }] },
+      { id: "t2", name: "CSS", slug: "css", description: "样式", color: "#db2777", posts: [{ postId: "p2" }, { postId: "p3" }] },
+      { id: "t3", name: "草稿标签", slug: "draft-only", description: null, color: "#000000", posts: [] },
+      { id: "t4", name: "Axios", slug: "axios", description: null, color: "#111111", posts: [{ postId: "p4" }] },
+    ]);
+
+    const result = await getPublicTags();
+
+    expect(result).toEqual([
+      { id: "t2", name: "CSS", slug: "css", description: "样式", color: "#db2777", postCount: 2 },
+      { id: "t4", name: "Axios", slug: "axios", description: null, color: "#111111", postCount: 1 },
+      { id: "t1", name: "React", slug: "react", description: null, color: "#0ea5e9", postCount: 1 },
+    ]);
+    const args = findMany.mock.calls[0][0];
+    expect(args.select.posts.where).toEqual({ post: { published: true } });
+  });
+});
+
+describe("getPublishedPostBySlug", () => {
+  it("filters by slug and published: true", async () => {
+    findFirst.mockResolvedValue(null);
+    await getPublishedPostBySlug("frontend-trends-2027-draft");
+    expect(findFirst.mock.calls[0][0].where).toEqual({
+      slug: "frontend-trends-2027-draft",
+      published: true,
+    });
+  });
+});
+
+describe("getPostViewCount", () => {
+  it("returns the stored count or null when the post is missing", async () => {
+    findUnique.mockResolvedValueOnce({ viewCount: 42 });
+    await expect(getPostViewCount("p1")).resolves.toBe(42);
+    findUnique.mockResolvedValueOnce(null);
+    await expect(getPostViewCount("missing")).resolves.toBeNull();
+  });
+});
