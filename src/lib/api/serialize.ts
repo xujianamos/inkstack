@@ -1,3 +1,4 @@
+import type { Role } from "@prisma/client";
 import { normalizeImageUrl } from "./image-url";
 
 export type ApiTag = {
@@ -169,5 +170,32 @@ export function serializeTag(tag: PublicTag): ApiTagWithCount {
     description: tag.description,
     color: tag.color,
     postCount: tag.postCount,
+  };
+}
+
+export type ApiUser = {
+  id: string;
+  name: string | null;
+  image: string | null;
+  phone: string | null;
+  role: Role;
+};
+
+export function serializeUser(
+  user: {
+    id: string;
+    name: string | null;
+    image: string | null;
+    phone: string | null;
+    role: Role;
+  },
+  options: { baseUrl: string },
+): ApiUser {
+  return {
+    id: user.id,
+    name: user.name,
+    image: normalizeImageUrl(user.image, options.baseUrl),
+    phone: user.phone,
+    role: user.role,
   };
 }
