@@ -98,6 +98,20 @@ describe("POST /api/v1/me/avatar", () => {
     expect(update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { image: BLOB_URL } });
   });
 
+  it("uses a suffixed BLOB_READ_WRITE_TOKEN variable when the exact name is missing", async () => {
+    getApiUser.mockResolvedValue(USER);
+    put.mockResolvedValue({ url: BLOB_URL });
+    update.mockResolvedValue({ ...USER, image: BLOB_URL });
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN_2", "vercel_blob_rw_prefixed");
+
+    const res = await avatarRoute(uploadRequest(new File(["img"], "a.png", { type: "image/png" })));
+
+    expect(res.status).toBe(200);
+    const [, , options] = put.mock.calls[0];
+    expect(options).toMatchObject({ token: "vercel_blob_rw_prefixed" });
+  });
+
   it("returns 502 when the upload fails", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     getApiUser.mockResolvedValue(USER);
