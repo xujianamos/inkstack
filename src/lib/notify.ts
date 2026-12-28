@@ -24,9 +24,9 @@ export function buildReplyTemplateData(
   now: Date,
 ): SubscribeMessageData {
   return {
-    thing1: { value: truncate(title) },
-    thing2: { value: truncate(content) },
-    time3: { value: formatDateTime(now) },
+    thing2: { value: truncate(title) },
+    thing3: { value: truncate(content) },
+    time1: { value: formatDateTime(now) },
   };
 }
 
@@ -38,7 +38,9 @@ export async function notifyCommentReply(input: {
   content: string;
 }): Promise<void> {
   try {
-    const templateId = (process.env.WECHAT_SUBSCRIBE_TEMPLATE_REPLY ?? "").trim();
+    const templateId = (
+      process.env.WECHAT_SUBSCRIBE_TEMPLATE_REPLY ?? ""
+    ).trim();
     if (!templateId) return;
 
     const parent = await db.comment.findUnique({
