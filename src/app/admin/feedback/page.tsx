@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { formatFeedbackUser } from "@/lib/feedback";
 import { DeleteFeedbackButton } from "@/components/admin/DeleteFeedbackButton";
 
 export const metadata = {
@@ -66,7 +67,7 @@ async function AdminFeedbackContent() {
                   {dateTimeFormatter.format(feedback.createdAt)}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-sm">
-                  {feedback.user?.name ?? feedback.user?.email ?? "游客"}
+                  {formatFeedbackUser(feedback.user)}
                 </td>
                 <td className="max-w-[180px] truncate px-4 py-3 text-sm text-gray-600 dark:text-gray-400">
                   {feedback.contact ?? "-"}
