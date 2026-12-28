@@ -22,6 +22,7 @@ const ACTION_LABELS: Record<string, string> = {
   "comment.approve": "通过评论",
   "comment.unapprove": "隐藏评论",
   "comment.delete": "删除评论",
+  "feedback.delete": "删除反馈",
   "user.create": "创建用户",
   "user.role": "修改角色",
   "user.delete": "删除用户",
