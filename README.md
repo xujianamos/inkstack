@@ -95,6 +95,9 @@
 | `POST /api/v1/posts/[slug]/like` | 切换点赞（需 `Authorization: Bearer <token>`），返回 `{ liked, likeCount }` |
 | `POST /api/v1/posts/[slug]/bookmark` | 切换收藏（需 Bearer），返回 `{ bookmarked, bookmarkCount }` |
 | `GET /api/v1/me/bookmarks?page=&pageSize=` | 我的收藏分页列表（需 Bearer，仅返回已发布文章） |
+| `GET /api/v1/posts/[slug]/comments` | 已审核评论列表（顶级评论 + 直接回复；Bearer 可选，用于返回 `canDelete`） |
+| `POST /api/v1/posts/[slug]/comments` | 发表评论 / 回复一级评论（需 Bearer；body `{ content, parentId? }`；发布前经微信 `msgSecCheck` 检测） |
+| `DELETE /api/v1/comments/[id]` | 删除自己的评论（需 Bearer；顶级评论连同直接回复一并删除） |
 
 - 接口缓存沿用 `posts` / `site-settings` 缓存标签，后台修改内容后自动失效。
 - 生产环境需配置 `NEXT_PUBLIC_APP_URL=https://<已备案域名>`，接口返回的封面/头像才会被改写为同域代理地址；未配置时保持原始地址返回。
@@ -109,6 +112,8 @@
 | `DELETE /api/v1/me` | 注销账号（二次确认；有文章/评论的用户暂不支持自助注销） |
 | `POST /api/v1/me/avatar` | 上传头像（multipart，字段 `file`；存 Vercel Blob） |
 | `POST /api/v1/me/phone` | body `{ code }`（`getPhoneNumber` 的 code）绑定手机号，需企业主体小程序；绑定后不可自助修改（再次调用返回 400 `已绑定手机号`） |
+
+- `PATCH /api/v1/me` 修改昵称前会经微信 `msgSecCheck`（scene 1）检测：未通过返回 400，检测服务不可用返回 502。
 
 - 环境变量：`WECHAT_APP_ID`、`WECHAT_APP_SECRET`（服务端专用）、`WECHAT_TOKEN_SECRET`（可选，未配置时复用 `AUTH_SECRET`）；Bearer Token 有效期 30 天。
 - 微信用户没有邮箱，`users.email` 允许为空；更换头像/注销时尽力清理旧 Vercel Blob 头像（失败只打日志）。

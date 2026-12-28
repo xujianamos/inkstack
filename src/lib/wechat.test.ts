@@ -163,7 +163,7 @@ describe("getPhoneNumber", () => {
 function mockSecFetch(secResponses: unknown[]) {
   let tokenCalls = 0;
   let secCalls = 0;
-  const fn = vi.fn(async (input: RequestInfo | URL) => {
+  const fn = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/cgi-bin/stable_token")) {
       tokenCalls += 1;
