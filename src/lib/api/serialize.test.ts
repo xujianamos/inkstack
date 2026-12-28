@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { serializePostDetail, serializePostSummary, serializeSite, serializeTag, serializeUser } from "./serialize";
+import {
+  serializeComment,
+  serializeCommentThread,
+  serializePostDetail,
+  serializePostSummary,
+  serializeSite,
+  serializeTag,
+  serializeUser,
+} from "./serialize";
 
 const BASE = "https://blog.example.com";
 const tag = { id: "t1", name: "Next.js", slug: "nextjs", color: "#000000", description: null };
@@ -147,5 +155,63 @@ describe("serializeUser", () => {
       phone: null,
       role: "ADMIN",
     });
+  });
+});
+
+describe("serializeComment", () => {
+  it("normalizes the author image and copies canDelete", () => {
+    const comment = {
+      id: "c1",
+      content: "你好",
+      createdAt,
+      authorId: "u1",
+      author: { name: "微信用户", image: "/images/avatar-a.svg" },
+    };
+    expect(serializeComment(comment, { baseUrl: BASE, canDelete: true })).toEqual({
+      id: "c1",
+      content: "你好",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      author: { name: "微信用户", image: `${BASE}/images/avatar-a.svg` },
+      canDelete: true,
+      replies: [],
+    });
+  });
+});
+
+describe("serializeCommentThread", () => {
+  const reply = {
+    id: "c2",
+    content: "回复内容",
+    createdAt: new Date("2026-12-02T00:00:00.000Z"),
+    authorId: "u2",
+    author: { name: null, image: null },
+  };
+  const thread = {
+    id: "c1",
+    content: "顶级评论",
+    createdAt,
+    authorId: "u1",
+    author: { name: "微信用户", image: null },
+    replies: [reply],
+  };
+
+  it("marks canDelete per author for the current user", () => {
+    const result = serializeCommentThread(thread, { baseUrl: BASE, userId: "u1" });
+    expect(result.canDelete).toBe(true);
+    expect(result.replies).toHaveLength(1);
+    expect(result.replies[0]).toEqual({
+      id: "c2",
+      content: "回复内容",
+      createdAt: "2026-12-02T00:00:00.000Z",
+      author: { name: null, image: null },
+      canDelete: false,
+      replies: [],
+    });
+  });
+
+  it("marks all comments as non-deletable for guests", () => {
+    const result = serializeCommentThread(thread, { baseUrl: BASE, userId: null });
+    expect(result.canDelete).toBe(false);
+    expect(result.replies[0].canDelete).toBe(false);
   });
 });

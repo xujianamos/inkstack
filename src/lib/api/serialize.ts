@@ -214,3 +214,60 @@ export function serializeUser(
     role: user.role,
   };
 }
+
+export type ApiComment = {
+  id: string;
+  content: string;
+  createdAt: string;
+  author: { name: string | null; image: string | null };
+  canDelete: boolean;
+  replies: ApiComment[];
+};
+
+export type CommentSource = {
+  id: string;
+  content: string;
+  createdAt: Date;
+  authorId: string;
+  author: { name: string | null; image: string | null };
+};
+
+export type CommentThreadSource = CommentSource & {
+  replies: CommentSource[];
+};
+
+export function serializeComment(
+  comment: CommentSource,
+  options: { baseUrl: string; canDelete: boolean },
+): ApiComment {
+  return {
+    id: comment.id,
+    content: comment.content,
+    createdAt: comment.createdAt.toISOString(),
+    author: {
+      name: comment.author.name,
+      image: normalizeImageUrl(comment.author.image, options.baseUrl),
+    },
+    canDelete: options.canDelete,
+    replies: [],
+  };
+}
+
+export function serializeCommentThread(
+  comment: CommentThreadSource,
+  options: { baseUrl: string; userId: string | null },
+): ApiComment {
+  const serialized = serializeComment(comment, {
+    baseUrl: options.baseUrl,
+    canDelete: options.userId !== null && comment.authorId === options.userId,
+  });
+  return {
+    ...serialized,
+    replies: comment.replies.map((reply) =>
+      serializeComment(reply, {
+        baseUrl: options.baseUrl,
+        canDelete: options.userId !== null && reply.authorId === options.userId,
+      }),
+    ),
+  };
+}
