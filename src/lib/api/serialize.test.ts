@@ -67,10 +67,14 @@ describe("serializePostDetail", () => {
         tags: [{ tag }],
         author: { name: "陈博", image: null, bio: "简介" },
       },
-      { baseUrl: BASE, viewCount: 42 },
+      { baseUrl: BASE, viewCount: 42, likeCount: 7, bookmarkCount: 3, liked: true, bookmarked: false },
     );
     expect(detail.content).toBe(content);
     expect(detail.viewCount).toBe(42);
+    expect(detail.likeCount).toBe(7);
+    expect(detail.bookmarkCount).toBe(3);
+    expect(detail.liked).toBe(true);
+    expect(detail.bookmarked).toBe(false);
     expect(detail.publishedAt).toBeNull();
     expect(detail.updatedAt).toBe("2026-12-21T00:00:00.000Z");
     expect(detail.author).toEqual({ name: "陈博", image: null, bio: "简介" });
