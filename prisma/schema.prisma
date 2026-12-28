@@ -43,6 +43,7 @@ model User {
   comments  Comment[]
   likes     Like[]
   bookmarks Bookmark[]
+  feedbacks Feedback[]
 
   @@map("users")
 }
@@ -248,4 +249,18 @@ model WebVital {
   @@index([createdAt])
   @@index([name])
   @@map("web_vitals")
+}
+
+// 用户反馈（小程序「反馈与建议」）
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String?
+  content   String   @db.Text
+  contact   String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("feedbacks")
 }
