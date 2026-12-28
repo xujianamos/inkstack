@@ -8,6 +8,8 @@ export interface GetPostsOptions {
   tagSlug?: string;
   search?: string;
   published?: boolean;
+  sort?: "latest" | "hot";
+  featured?: boolean;
 }
 
 /**
@@ -24,12 +26,15 @@ export const getPosts = cache(
     tagSlug,
     search,
     published = true,
+    sort,
+    featured,
   }: GetPostsOptions = {}) => {
     const skip = (page - 1) * pageSize;
 
     // 构建动态查询条件
     const where = {
       published,
+      ...(featured && { featured: true }),
       ...(tagSlug && {
         tags: {
           some: {
@@ -51,7 +56,10 @@ export const getPosts = cache(
         where,
         skip,
         take: pageSize,
-        orderBy: { publishedAt: "desc" },
+        orderBy:
+          sort === "hot"
+            ? [{ viewCount: "desc" }, { publishedAt: "desc" }]
+            : { publishedAt: "desc" },
         include: {
           author: {
             select: { id: true, name: true, image: true },

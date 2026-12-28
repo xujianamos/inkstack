@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parsePaginationQuery, parsePostListQuery, parsePostSlug } from "./params";
+import {
+  parseAuthorId,
+  parsePaginationQuery,
+  parsePostListQuery,
+  parsePostSlug,
+  parseRelatedLimit,
+} from "./params";
 
 describe("parsePostListQuery", () => {
   it("applies defaults for empty params", () => {
@@ -75,5 +81,63 @@ describe("parsePostSlug", () => {
 
   it.each(["", "   ", "a".repeat(201)])("rejects invalid slug %j", (slug) => {
     expect(parsePostSlug(slug).ok).toBe(false);
+  });
+});
+
+describe("parsePostListQuery sort and featured", () => {
+  it("accepts sort and featured values", () => {
+    expect(
+      parsePostListQuery(new URLSearchParams("sort=hot&featured=true")),
+    ).toEqual({ ok: true, data: { page: 1, pageSize: 10, sort: "hot", featured: true } });
+    expect(
+      parsePostListQuery(new URLSearchParams("sort=latest&featured=false")),
+    ).toEqual({ ok: true, data: { page: 1, pageSize: 10, sort: "latest", featured: false } });
+  });
+
+  it("omits sort and featured when absent", () => {
+    expect(parsePostListQuery(new URLSearchParams())).toEqual({
+      ok: true,
+      data: { page: 1, pageSize: 10 },
+    });
+    expect(parsePostListQuery(new URLSearchParams("sort=%20&featured="))).toEqual({
+      ok: true,
+      data: { page: 1, pageSize: 10 },
+    });
+  });
+
+  it.each(["bad", "HOT", "1"])("rejects invalid sort %s", (sort) => {
+    expect(parsePostListQuery(new URLSearchParams({ sort })).ok).toBe(false);
+  });
+
+  it.each(["yes", "1", "TRUE"])("rejects invalid featured %s", (featured) => {
+    expect(parsePostListQuery(new URLSearchParams({ featured })).ok).toBe(false);
+  });
+});
+
+describe("parseRelatedLimit", () => {
+  it("defaults to 5", () => {
+    expect(parseRelatedLimit(new URLSearchParams())).toEqual({ ok: true, data: 5 });
+  });
+
+  it("parses valid limits", () => {
+    expect(parseRelatedLimit(new URLSearchParams("limit=1"))).toEqual({ ok: true, data: 1 });
+    expect(parseRelatedLimit(new URLSearchParams("limit=10"))).toEqual({ ok: true, data: 10 });
+  });
+
+  it.each(["0", "11", "1.5", "abc"])("rejects invalid limit %s", (limit) => {
+    expect(parseRelatedLimit(new URLSearchParams({ limit })).ok).toBe(false);
+  });
+});
+
+describe("parseAuthorId", () => {
+  it("accepts a normal id", () => {
+    expect(parseAuthorId("clxxxxxxxxxxxxxxxxx")).toEqual({
+      ok: true,
+      data: "clxxxxxxxxxxxxxxxxx",
+    });
+  });
+
+  it.each(["", "   ", "a".repeat(101)])("rejects invalid author id %j", (id) => {
+    expect(parseAuthorId(id).ok).toBe(false);
   });
 });

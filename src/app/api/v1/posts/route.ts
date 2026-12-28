@@ -8,13 +8,15 @@ export async function GET(request: Request) {
     return Response.json({ error: parsed.error }, { status: 400 });
   }
 
-  const { page, pageSize, tag, search } = parsed.data;
+  const { page, pageSize, tag, search, sort, featured } = parsed.data;
   const { posts, pagination } = await getCachedPosts({
     page,
     pageSize,
     tagSlug: tag,
     search,
     published: true,
+    ...(sort ? { sort } : {}),
+    ...(featured !== undefined ? { featured } : {}),
   });
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";

@@ -131,6 +131,24 @@ describe("GET /api/v1/posts", () => {
       author: { name: "陈博", image: null },
     });
   });
+
+  it("forwards sort and featured filters", async () => {
+    vi.mocked(getCachedPosts).mockResolvedValue({
+      posts: [],
+      pagination: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
+    });
+    const res = await getPostsRoute(new Request(`${BASE}/api/v1/posts?sort=hot&featured=true`));
+    expect(res.status).toBe(200);
+    expect(getCachedPosts).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 10,
+      tagSlug: undefined,
+      search: undefined,
+      published: true,
+      sort: "hot",
+      featured: true,
+    });
+  });
 });
 
 describe("GET /api/v1/posts/[slug]", () => {

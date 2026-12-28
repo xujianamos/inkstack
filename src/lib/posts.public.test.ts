@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findMany, findFirst, findUnique } = vi.hoisted(() => ({
+const { findMany, findFirst, findUnique, postFindMany, postCount } = vi.hoisted(() => ({
   findMany: vi.fn(),
   findFirst: vi.fn(),
   findUnique: vi.fn(),
+  postFindMany: vi.fn(),
+  postCount: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
   db: {
     tag: { findMany },
-    post: { findFirst, findUnique, findMany: vi.fn(), count: vi.fn() },
+    post: { findFirst, findUnique, findMany: postFindMany, count: postCount },
   },
 }));
 
-import { getPostViewCount, getPublicTags, getPublishedPostBySlug } from "./posts";
+import { getPostViewCount, getPosts, getPublicTags, getPublishedPostBySlug } from "./posts";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -57,5 +59,29 @@ describe("getPostViewCount", () => {
     await expect(getPostViewCount("p1")).resolves.toBe(42);
     findUnique.mockResolvedValueOnce(null);
     await expect(getPostViewCount("missing")).resolves.toBeNull();
+  });
+});
+
+describe("getPosts sort and featured", () => {
+  it("orders by viewCount desc for hot and filters featured", async () => {
+    postFindMany.mockResolvedValue([]);
+    postCount.mockResolvedValue(0);
+
+    await getPosts({ published: true, sort: "hot", featured: true });
+
+    const args = postFindMany.mock.calls[0][0];
+    expect(args.where).toEqual({ published: true, featured: true });
+    expect(args.orderBy).toEqual([{ viewCount: "desc" }, { publishedAt: "desc" }]);
+  });
+
+  it("keeps the default latest ordering without sort", async () => {
+    postFindMany.mockResolvedValue([]);
+    postCount.mockResolvedValue(0);
+
+    await getPosts({ published: true });
+
+    const args = postFindMany.mock.calls[0][0];
+    expect(args.orderBy).toEqual({ publishedAt: "desc" });
+    expect(args.where).toEqual({ published: true });
   });
 });

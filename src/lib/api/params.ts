@@ -8,6 +8,8 @@ export type PaginationQuery = {
 export type PostListQuery = PaginationQuery & {
   tag?: string;
   search?: string;
+  sort?: "latest" | "hot";
+  featured?: boolean;
 };
 
 export type ParseResult<T> =
@@ -72,7 +74,46 @@ export function parsePostListQuery(
     data.search = rawSearch;
   }
 
+  const rawSort = params.get("sort")?.trim() ?? "";
+  if (rawSort !== "") {
+    if (rawSort !== "latest" && rawSort !== "hot") {
+      return { ok: false, error: "sort 参数无效" };
+    }
+    data.sort = rawSort;
+  }
+
+  const rawFeatured = params.get("featured")?.trim() ?? "";
+  if (rawFeatured !== "") {
+    if (rawFeatured !== "true" && rawFeatured !== "false") {
+      return { ok: false, error: "featured 参数无效" };
+    }
+    data.featured = rawFeatured === "true";
+  }
+
   return { ok: true, data };
+}
+
+export function parseRelatedLimit(params: URLSearchParams): ParseResult<number> {
+  const rawLimit = params.get("limit")?.trim() ?? "";
+  let limit = 5;
+  if (rawLimit !== "") {
+    if (!intStringSchema.safeParse(rawLimit).success) {
+      return { ok: false, error: "limit 参数无效" };
+    }
+    limit = Number(rawLimit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) {
+      return { ok: false, error: "limit 参数无效" };
+    }
+  }
+  return { ok: true, data: limit };
+}
+
+export function parseAuthorId(id: string): ParseResult<string> {
+  const trimmed = id.trim();
+  if (trimmed === "" || trimmed.length > 100) {
+    return { ok: false, error: "无效的作者标识" };
+  }
+  return { ok: true, data: trimmed };
 }
 
 export function parsePostSlug(slug: string): ParseResult<string> {
