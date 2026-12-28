@@ -20,10 +20,6 @@ export async function POST(request: Request) {
   const user = await getApiUser(request);
   if (!user) return unauthorizedResponse();
 
-  if (user.phone) {
-    return Response.json({ error: "已绑定手机号" }, { status: 400 });
-  }
-
   let json: unknown;
   try {
     json = await request.json();

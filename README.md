@@ -118,7 +118,7 @@
 | `PATCH /api/v1/me` | 修改昵称，body `{ name }` |
 | `DELETE /api/v1/me` | 注销账号（二次确认；有文章/评论的用户暂不支持自助注销） |
 | `POST /api/v1/me/avatar` | 上传头像（multipart，字段 `file`；存 Vercel Blob） |
-| `POST /api/v1/me/phone` | body `{ code }`（`getPhoneNumber` 的 code）绑定手机号，需企业主体小程序；绑定后不可自助修改（再次调用返回 400 `已绑定手机号`） |
+| `POST /api/v1/me/phone` | body `{ code }`（`getPhoneNumber` 的 code）绑定或更换手机号，需企业主体小程序；新号码被其他账号占用时返回 400 `该手机号已绑定其他账号` |
 
 - `PATCH /api/v1/me` 修改昵称前会经微信 `msgSecCheck`（scene 1）检测：未通过返回 400，检测服务不可用返回 502。
 

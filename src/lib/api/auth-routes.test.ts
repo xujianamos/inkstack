@@ -276,12 +276,38 @@ describe("POST /api/v1/me/phone", () => {
     expect(dbMock.update).not.toHaveBeenCalled();
   });
 
-  it("rejects binding when a phone is already set without calling wechat", async () => {
+  it("rebinds the phone for a user who already has one", async () => {
     getApiUser.mockResolvedValue({ ...USER, phone: "13800000000" });
+    getPhoneNumber.mockResolvedValue({ ok: true, phone: "13900000000" });
+    dbMock.findFirst.mockResolvedValue(null);
+    dbMock.update.mockResolvedValue({ ...USER, phone: "13900000000" });
+
     const res = await bindPhoneRoute(jsonRequest(`${BASE}/api/v1/me/phone`, { code: "p1" }));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      data: { id: "u1", name: "微信用户", image: null, phone: "13900000000", role: "USER" },
+    });
+    expect(getPhoneNumber).toHaveBeenCalledWith("p1");
+    expect(dbMock.findFirst).toHaveBeenCalledWith({
+      where: { phone: "13900000000", NOT: { id: "u1" } },
+      select: { id: true },
+    });
+    expect(dbMock.update).toHaveBeenCalledWith({
+      where: { id: "u1" },
+      data: { phone: "13900000000" },
+    });
+  });
+
+  it("rejects a rebind to a phone owned by another account", async () => {
+    getApiUser.mockResolvedValue({ ...USER, phone: "13800000000" });
+    getPhoneNumber.mockResolvedValue({ ok: true, phone: "13900000000" });
+    dbMock.findFirst.mockResolvedValueOnce({ id: "other" });
+
+    const res = await bindPhoneRoute(jsonRequest(`${BASE}/api/v1/me/phone`, { code: "p1" }));
+
     expect(res.status).toBe(400);
-    await expect(res.json()).resolves.toEqual({ error: "已绑定手机号" });
-    expect(getPhoneNumber).not.toHaveBeenCalled();
+    await expect(res.json()).resolves.toEqual({ error: "该手机号已绑定其他账号" });
     expect(dbMock.update).not.toHaveBeenCalled();
   });
 });
