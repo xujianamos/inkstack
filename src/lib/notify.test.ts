@@ -40,17 +40,17 @@ describe("buildReplyTemplateData", () => {
       "abcdefghijklmnopqrstuvwxyz",
       new Date(2026, 11, 28, 9, 5),
     );
-    expect(data.thing1.value).toBe("一二三四五六七八九十一二三四五六七八九…");
-    expect(data.thing1.value.length).toBe(20);
-    expect(data.thing2.value).toBe("abcdefghijklmnopqrs…");
-    expect(data.time3.value).toBe("2026-12-28 09:05");
+    expect(data.thing2.value).toBe("一二三四五六七八九十一二三四五六七八九…");
+    expect(data.thing2.value.length).toBe(20);
+    expect(data.thing3.value).toBe("abcdefghijklmnopqrs…");
+    expect(data.time1.value).toBe("2026-12-28 09:05");
   });
 
   it("keeps short values unchanged", () => {
     const data = buildReplyTemplateData("短标题", "短回复", new Date(2026, 0, 2, 3, 4));
-    expect(data.thing1.value).toBe("短标题");
-    expect(data.thing2.value).toBe("短回复");
-    expect(data.time3.value).toBe("2026-01-02 03:04");
+    expect(data.thing2.value).toBe("短标题");
+    expect(data.thing3.value).toBe("短回复");
+    expect(data.time1.value).toBe("2026-01-02 03:04");
   });
 });
 
@@ -95,9 +95,9 @@ describe("notifyCommentReply", () => {
       templateId: "tpl-1",
       page: "pages/post/index?slug=hello%20world",
       data: expect.objectContaining({
-        thing1: { value: "文章标题" },
-        thing2: { value: "这是一条回复内容" },
-        time3: { value: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/) },
+        thing2: { value: "文章标题" },
+        thing3: { value: "这是一条回复内容" },
+        time1: { value: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/) },
       }),
     });
   });

@@ -130,7 +130,7 @@
 
 ### 订阅消息（评论回复通知）
 
-- 在微信公众平台「订阅消息」中选择 / 创建一次性模板，字段键建议为 `thing1`（文章标题）、`thing2`（回复内容）、`time3`（回复时间）；字段键不同时请调整 `src/lib/notify.ts` 的 `buildReplyTemplateData`。
+- 在微信公众平台「订阅消息」中选择 / 创建一次性模板，当前代码使用的字段键为 `thing2`（文章标题）、`thing3`（回复内容）、`time1`（回复时间）；模板字段键不同时请调整 `src/lib/notify.ts` 的 `buildReplyTemplateData`。
 - 将模板 ID 同时配置到主仓库 `WECHAT_SUBSCRIBE_TEMPLATE_REPLY` 与小程序 `TARO_APP_SUBSCRIBE_TEMPLATE_REPLY`；未配置时主仓库跳过发送、小程序不请求订阅。
 - 评论 / 回复创建成功后，如果父评论作者不是回复者且有 `openid`，服务端异步发送订阅消息（失败只打日志，不影响评论接口）。
 - 开发 / 体验版联调时设置主仓库 `WECHAT_SUBSCRIBE_MINIPROGRAM_STATE=developer` 或 `trial`（默认 `formal`）。
