@@ -98,6 +98,8 @@
 | `GET /api/v1/posts/[slug]/comments` | 已审核评论列表（顶级评论 + 直接回复；Bearer 可选，用于返回 `canDelete`） |
 | `POST /api/v1/posts/[slug]/comments` | 发表评论 / 回复一级评论（需 Bearer；body `{ content, parentId? }`；发布前经微信 `msgSecCheck` 检测） |
 | `DELETE /api/v1/comments/[id]` | 删除自己的评论（需 Bearer；顶级评论连同直接回复一并删除） |
+| `GET /api/v1/me/likes?page=&pageSize=` | 我的点赞分页列表（需 Bearer，仅返回已发布文章，按点赞时间倒序） |
+| `GET /api/v1/me/comments?page=&pageSize=` | 我的评论分页列表（需 Bearer，仅返回已通过审核且文章已发布的评论，按时间倒序） |
 
 - 接口缓存沿用 `posts` / `site-settings` 缓存标签，后台修改内容后自动失效。
 - 生产环境需配置 `NEXT_PUBLIC_APP_URL=https://<已备案域名>`，接口返回的封面/头像才会被改写为同域代理地址；未配置时保持原始地址返回。
