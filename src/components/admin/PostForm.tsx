@@ -7,13 +7,12 @@ import { createPost, updatePost } from "@/app/actions/post";
 import { uploadCoverImage } from "@/app/actions/upload";
 import { generateExcerpt } from "@/app/actions/ai";
 import {
-  GRADIENT_PALETTE,
   buildGradientCover,
   gradientCss,
-  parseGradientCover,
   randomGradientColors,
 } from "@/lib/cover";
 import type { GradientColors } from "@/lib/cover";
+import { initialPostFormValues } from "./postFormState";
 
 export type PostFormTag = {
   id: string;
@@ -34,29 +33,26 @@ export type PostFormPost = {
 
 interface PostFormProps {
   tags: PostFormTag[];
-  post?: PostFormPost;
+  post?: PostFormPost | null;
   defaultGradient?: GradientColors;
 }
 
 export function PostForm({ tags, post, defaultGradient }: PostFormProps) {
   const router = useRouter();
 
-  const [title, setTitle] = useState(post?.title ?? "");
-  const [content, setContent] = useState(post?.content ?? "");
-  const [excerpt, setExcerpt] = useState(post?.excerpt ?? "");
-  const [initialGradient] = useState(
-    () =>
-      parseGradientCover(post?.coverImage ?? "") ??
-      defaultGradient ??
-      GRADIENT_PALETTE[0],
+  const [initialValues] = useState(() =>
+    initialPostFormValues(post, defaultGradient),
   );
-  const [gradientColors, setGradientColors] = useState(initialGradient);
-  const [coverImage, setCoverImage] = useState(
-    post ? post.coverImage : buildGradientCover(initialGradient),
+  const [title, setTitle] = useState(initialValues.title);
+  const [content, setContent] = useState(initialValues.content);
+  const [excerpt, setExcerpt] = useState(initialValues.excerpt);
+  const [gradientColors, setGradientColors] = useState(
+    initialValues.gradientColors,
   );
-  const [tagIds, setTagIds] = useState<string[]>(post?.tagIds ?? []);
-  const [published, setPublished] = useState(post?.published ?? false);
-  const [featured, setFeatured] = useState(post?.featured ?? false);
+  const [coverImage, setCoverImage] = useState(initialValues.coverImage);
+  const [tagIds, setTagIds] = useState<string[]>(initialValues.tagIds);
+  const [published, setPublished] = useState(initialValues.published);
+  const [featured, setFeatured] = useState(initialValues.featured);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -64,6 +60,23 @@ export function PostForm({ tags, post, defaultGradient }: PostFormProps) {
   const [error, setError] = useState<string | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const mdFileInputRef = useRef<HTMLInputElement>(null);
+
+  // 新建文章保存成功后把表单恢复为空白初始值：
+  // 开启 cacheComponents 后，Next.js 通过 Activity 在导航间保留页面状态，
+  // 不重置的话再次进入新建页面会残留上一篇文章的内容。
+  const resetForm = () => {
+    const fresh = initialPostFormValues(null, initialValues.gradientColors);
+    setTitle(fresh.title);
+    setContent(fresh.content);
+    setExcerpt(fresh.excerpt);
+    setGradientColors(fresh.gradientColors);
+    setCoverImage(fresh.coverImage);
+    setTagIds(fresh.tagIds);
+    setPublished(fresh.published);
+    setFeatured(fresh.featured);
+    setError(null);
+    setCoverError(null);
+  };
 
   const toggleTag = (tagId: string) => {
     setTagIds((prev) =>
@@ -184,6 +197,10 @@ export function PostForm({ tags, post, defaultGradient }: PostFormProps) {
       if (!result.success) {
         setError(result.error || "保存失败,请稍后重试");
         return;
+      }
+
+      if (!post) {
+        resetForm();
       }
 
       router.push("/admin/posts");

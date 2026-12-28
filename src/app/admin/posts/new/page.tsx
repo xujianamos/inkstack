@@ -26,7 +26,11 @@ async function NewPostContent() {
   return (
     <div>
       <h1 className="mb-6 text-2xl font-bold">新建文章</h1>
-      <PostForm tags={tags} defaultGradient={randomGradientColors()} />
+      <PostForm
+        post={null}
+        tags={tags}
+        defaultGradient={randomGradientColors()}
+      />
     </div>
   );
 }
