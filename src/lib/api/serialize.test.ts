@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  serializeAuthorProfile,
   serializeComment,
   serializeCommentThread,
   serializeMyComment,
@@ -74,7 +75,7 @@ describe("serializePostDetail", () => {
         updatedAt: new Date("2026-12-21T00:00:00.000Z"),
         readingTime: 8,
         tags: [{ tag }],
-        author: { name: "陈博", image: null, bio: "简介" },
+        author: { id: "u1", name: "陈博", image: null, bio: "简介" },
       },
       { baseUrl: BASE, viewCount: 42, likeCount: 7, bookmarkCount: 3, liked: true, bookmarked: false },
     );
@@ -86,7 +87,7 @@ describe("serializePostDetail", () => {
     expect(detail.bookmarked).toBe(false);
     expect(detail.publishedAt).toBeNull();
     expect(detail.updatedAt).toBe("2026-12-21T00:00:00.000Z");
-    expect(detail.author).toEqual({ name: "陈博", image: null, bio: "简介" });
+    expect(detail.author).toEqual({ id: "u1", name: "陈博", image: null, bio: "简介" });
     expect(detail.tags).toEqual([{ id: "t1", name: "Next.js", slug: "nextjs", color: "#000000" }]);
   });
 });
@@ -234,6 +235,23 @@ describe("serializeMyComment", () => {
       createdAt: "2026-12-02T00:00:00.000Z",
       parentId: "c0",
       post: { slug: "hello", title: "标题" },
+    });
+  });
+});
+
+describe("serializeAuthorProfile", () => {
+  it("normalizes the image and keeps fields", () => {
+    expect(
+      serializeAuthorProfile(
+        { id: "u1", name: "陈博", image: "/images/avatar-admin.svg", bio: "简介", postCount: 3 },
+        { baseUrl: BASE },
+      ),
+    ).toEqual({
+      id: "u1",
+      name: "陈博",
+      image: `${BASE}/images/avatar-admin.svg`,
+      bio: "简介",
+      postCount: 3,
     });
   });
 });

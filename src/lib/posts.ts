@@ -240,7 +240,7 @@ export const getPublishedPostBySlug = cache(async (slug: string) => {
           tag: { select: { id: true, name: true, slug: true, color: true } },
         },
       },
-      author: { select: { name: true, image: true, bio: true } },
+      author: { select: { id: true, name: true, image: true, bio: true } },
     },
   });
 });

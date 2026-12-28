@@ -92,7 +92,7 @@ export type PostDetailSource = {
   updatedAt: Date;
   readingTime: number | null;
   tags: { tag: ApiTag }[];
-  author: { name: string | null; image: string | null; bio: string | null };
+  author: { id: string; name: string | null; image: string | null; bio: string | null };
 };
 
 function mapTags(tags: { tag: ApiTag }[]): ApiTag[] {
@@ -155,6 +155,7 @@ export function serializePostDetail(
     bookmarked: options.bookmarked,
     tags: mapTags(post.tags),
     author: {
+      id: post.author.id,
       name: post.author.name,
       image: normalizeImageUrl(post.author.image, options.baseUrl),
       bio: post.author.bio,
@@ -293,5 +294,26 @@ export function serializeMyComment(comment: {
     createdAt: comment.createdAt.toISOString(),
     parentId: comment.parentId,
     post: { slug: comment.post.slug, title: comment.post.title },
+  };
+}
+
+export type AuthorProfile = {
+  id: string;
+  name: string | null;
+  image: string | null;
+  bio: string | null;
+  postCount: number;
+};
+
+export function serializeAuthorProfile(
+  profile: AuthorProfile,
+  options: { baseUrl: string },
+): AuthorProfile {
+  return {
+    id: profile.id,
+    name: profile.name,
+    image: normalizeImageUrl(profile.image, options.baseUrl),
+    bio: profile.bio,
+    postCount: profile.postCount,
   };
 }

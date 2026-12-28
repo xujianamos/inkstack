@@ -164,7 +164,7 @@ describe("GET /api/v1/posts/[slug]", () => {
     updatedAt: new Date("2026-12-21T00:00:00.000Z"),
     readingTime: 8,
     tags: [],
-    author: { name: "陈博", image: null, bio: null },
+    author: { id: "u1", name: "陈博", image: null, bio: null },
   };
 
   it("returns 404 for missing or draft posts without incrementing views", async () => {
