@@ -6,6 +6,12 @@ import { useRouter } from "next/navigation";
 import { createPost, updatePost } from "@/app/actions/post";
 import { uploadCoverImage } from "@/app/actions/upload";
 import { generateExcerpt } from "@/app/actions/ai";
+import {
+  buildGradientCover,
+  gradientCss,
+  parseGradientCover,
+  randomGradientColors,
+} from "@/lib/cover";
 
 export type PostFormTag = {
   id: string;
@@ -35,7 +41,13 @@ export function PostForm({ tags, post }: PostFormProps) {
   const [title, setTitle] = useState(post?.title ?? "");
   const [content, setContent] = useState(post?.content ?? "");
   const [excerpt, setExcerpt] = useState(post?.excerpt ?? "");
-  const [coverImage, setCoverImage] = useState(post?.coverImage ?? "");
+  const [initialGradient] = useState(
+    () => parseGradientCover(post?.coverImage ?? "") ?? randomGradientColors(),
+  );
+  const [gradientColors, setGradientColors] = useState(initialGradient);
+  const [coverImage, setCoverImage] = useState(
+    post ? post.coverImage : buildGradientCover(initialGradient),
+  );
   const [tagIds, setTagIds] = useState<string[]>(post?.tagIds ?? []);
   const [published, setPublished] = useState(post?.published ?? false);
   const [featured, setFeatured] = useState(post?.featured ?? false);
@@ -45,6 +57,7 @@ export function PostForm({ tags, post }: PostFormProps) {
   const [coverError, setCoverError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
+  const mdFileInputRef = useRef<HTMLInputElement>(null);
 
   const toggleTag = (tagId: string) => {
     setTagIds((prev) =>
@@ -105,6 +118,40 @@ export function PostForm({ tags, post }: PostFormProps) {
       setCoverError("封面上传失败,请稍后重试");
     } finally {
       setUploadingCover(false);
+    }
+  };
+
+  const applyGradient = (colors: { from: string; to: string }) => {
+    setGradientColors(colors);
+    setCoverImage(buildGradientCover(colors));
+  };
+
+  const handleRandomGradient = () => {
+    applyGradient(randomGradientColors());
+  };
+
+  const handleImportMarkdown = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Markdown 文件不能超过 2MB");
+      return;
+    }
+    if (content.trim() && !window.confirm("导入会覆盖当前正文内容，确定继续吗？")) {
+      return;
+    }
+    try {
+      const text = await file.text();
+      if (!text.trim()) {
+        setError("文件内容为空");
+        return;
+      }
+      setContent(text);
+    } catch (err) {
+      console.error(err);
+      setError("读取文件失败，请重试");
     }
   };
 
@@ -217,11 +264,7 @@ export function PostForm({ tags, post }: PostFormProps) {
             disabled={uploadingCover}
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {uploadingCover
-              ? "上传中..."
-              : coverImage
-                ? "重新上传封面"
-                : "上传封面"}
+            {uploadingCover ? "上传中..." : "上传图片封面"}
           </button>
           {coverImage && !uploadingCover && (
             <button
@@ -248,28 +291,64 @@ export function PostForm({ tags, post }: PostFormProps) {
 
         {coverImage && (
           <div className="mt-3 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/40">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={coverImage}
-              alt="封面预览"
-              className="h-40 w-full max-w-md object-cover"
-            />
+            {gradientCss(coverImage) ? (
+              <div
+                className="h-40 w-full max-w-md"
+                style={{ background: gradientCss(coverImage) ?? undefined }}
+              />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={coverImage}
+                alt="封面预览"
+                className="h-40 w-full max-w-md object-cover"
+              />
+            )}
           </div>
         )}
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleRandomGradient}
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            🎲 随机渐变
+          </button>
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            起始色
+            <input
+              type="color"
+              value={gradientColors.from}
+              onChange={(e) => applyGradient({ ...gradientColors, from: e.target.value })}
+              className="h-8 w-12 cursor-pointer rounded border border-gray-300"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            结束色
+            <input
+              type="color"
+              value={gradientColors.to}
+              onChange={(e) => applyGradient({ ...gradientColors, to: e.target.value })}
+              className="h-8 w-12 cursor-pointer rounded border border-gray-300"
+            />
+          </label>
+          <span className="text-xs text-gray-400">渐变封面无需上传图片</span>
+        </div>
 
         <input
           id="post-cover"
           type="text"
           value={coverImage}
           onChange={(e) => setCoverImage(e.target.value)}
-          placeholder="上传后自动填入，也可手动粘贴图片 URL（留空使用站点默认封面）"
+          placeholder="渐变封面或图片 URL（上传后自动填入；留空使用站点默认封面）"
           className="mt-3 w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
         />
       </div>
 
       {/* 标签 */}
       <fieldset>
-        <legend className="mb-2 text-sm font-medium">标签(至少选择一个)</legend>
+        <legend className="mb-2 text-sm font-medium">标签（可选）</legend>
         <div className="flex flex-wrap gap-2">
           {tags.map((tag) => {
             const selected = tagIds.includes(tag.id);
@@ -299,20 +378,38 @@ export function PostForm({ tags, post }: PostFormProps) {
         </div>
         {tags.length === 0 && (
           <p className="mt-2 text-sm text-amber-600">
-            还没有标签，请先到{" "}
+            还没有标签，可先到{" "}
             <Link href="/admin/tags" className="underline hover:text-amber-700">
               标签管理
             </Link>{" "}
-            创建标签后再发布文章。
+            创建（标签为可选项）。
           </p>
         )}
       </fieldset>
 
       {/* 正文 */}
       <div>
-        <label htmlFor="post-content" className="mb-2 block text-sm font-medium">
-          正文（Markdown，至少 100 字符）
-        </label>
+        <div className="mb-2 flex items-center justify-between">
+          <label htmlFor="post-content" className="text-sm font-medium">
+            正文（Markdown，至少 100 字符）
+          </label>
+          <div className="flex items-center gap-3">
+            <input
+              ref={mdFileInputRef}
+              type="file"
+              accept=".md,.markdown,text/markdown,text/plain"
+              onChange={handleImportMarkdown}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => mdFileInputRef.current?.click()}
+              className="text-sm text-blue-600 hover:underline"
+            >
+              导入 .md 文件
+            </button>
+          </div>
+        </div>
         <textarea
           id="post-content"
           value={content}
