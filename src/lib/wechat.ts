@@ -265,3 +265,94 @@ export async function msgSecCheck(
   }
   return { ok: false, rejected: false };
 }
+
+export type SubscribeMessageData = Record<string, { value: string }>;
+
+export type SendSubscribeMessageResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+async function requestSubscribeMessageSend(
+  openid: string,
+  templateId: string,
+  page: string,
+  data: SubscribeMessageData,
+  miniprogramState: string,
+  token: string,
+  fetchImpl: typeof fetch,
+): Promise<JsonObject | null> {
+  try {
+    const response = await fetchImpl(
+      `${WECHAT_API_BASE}/cgi-bin/message/subscribe/send?access_token=${encodeURIComponent(token)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          touser: openid,
+          template_id: templateId,
+          page,
+          data,
+          miniprogram_state: miniprogramState,
+        }),
+      },
+    );
+    if (!response.ok) return null;
+    return await readJson(response);
+  } catch {
+    return null;
+  }
+}
+
+export async function sendSubscribeMessage(
+  input: {
+    openid: string;
+    templateId: string;
+    page: string;
+    data: SubscribeMessageData;
+    miniprogramState?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SendSubscribeMessageResult> {
+  const openid = input.openid.trim();
+  const templateId = input.templateId.trim();
+  const failure: SendSubscribeMessageResult = { ok: false, error: "发送订阅消息失败" };
+  if (!openid || !templateId || !getCredentials()) return failure;
+
+  const miniprogramState = (
+    input.miniprogramState ??
+    process.env.WECHAT_SUBSCRIBE_MINIPROGRAM_STATE ??
+    ""
+  ).trim() || "formal";
+
+  let token = await getAccessToken(fetchImpl);
+  if (!token) return failure;
+
+  let data = await requestSubscribeMessageSend(
+    openid,
+    templateId,
+    input.page,
+    input.data,
+    miniprogramState,
+    token,
+    fetchImpl,
+  );
+  if (data?.errcode === 40001) {
+    clearAccessTokenCache();
+    token = await getAccessToken(fetchImpl);
+    if (!token) return failure;
+    data = await requestSubscribeMessageSend(
+      openid,
+      templateId,
+      input.page,
+      input.data,
+      miniprogramState,
+      token,
+      fetchImpl,
+    );
+  }
+
+  if (!data) return failure;
+  const errcode = data.errcode;
+  if (typeof errcode === "number" && errcode !== 0) return failure;
+  return { ok: true };
+}

@@ -5,6 +5,7 @@ import {
   getAccessToken,
   getPhoneNumber,
   msgSecCheck,
+  sendSubscribeMessage,
 } from "./wechat";
 
 const APP_ID = "wxappid";
@@ -248,5 +249,107 @@ describe("msgSecCheck", () => {
       msgSecCheck("你好", "", 2, okToken.fn as unknown as typeof fetch),
     ).resolves.toEqual({ ok: false, rejected: false });
     expect(okToken.secCalls()).toBe(0);
+  });
+});
+
+describe("sendSubscribeMessage", () => {
+  it("sends the subscribe message payload with a default miniprogram_state", async () => {
+    const { fn } = mockSecFetch([{ errcode: 0 }]);
+    await expect(
+      sendSubscribeMessage(
+        {
+          openid: "o-1",
+          templateId: "tpl-1",
+          page: "pages/post/index?slug=hello",
+          data: { thing1: { value: "标题" } },
+        },
+        fn as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: true });
+    const call = fn.mock.calls.find(([url]) =>
+      String(url).includes("/cgi-bin/message/subscribe/send"),
+    );
+    expect(call).toBeDefined();
+    expect(String(call?.[0])).toContain("access_token=token-1");
+    expect(JSON.parse(String((call?.[1] as RequestInit | undefined)?.body))).toEqual({
+      touser: "o-1",
+      template_id: "tpl-1",
+      page: "pages/post/index?slug=hello",
+      data: { thing1: { value: "标题" } },
+      miniprogram_state: "formal",
+    });
+  });
+
+  it("uses an explicit or env miniprogram_state", async () => {
+    vi.stubEnv("WECHAT_SUBSCRIBE_MINIPROGRAM_STATE", "trial");
+    const { fn } = mockSecFetch([{ errcode: 0 }]);
+    await sendSubscribeMessage(
+      { openid: "o-1", templateId: "tpl-1", page: "p", data: {} },
+      fn as unknown as typeof fetch,
+    );
+    const call = fn.mock.calls.find(([url]) =>
+      String(url).includes("/cgi-bin/message/subscribe/send"),
+    );
+    expect(
+      JSON.parse(String((call?.[1] as RequestInit | undefined)?.body)).miniprogram_state,
+    ).toBe("trial");
+  });
+
+  it("retries once on 40001", async () => {
+    const { fn, tokenCalls } = mockSecFetch([
+      { errcode: 40001, errmsg: "invalid credential" },
+      { errcode: 0 },
+    ]);
+    await expect(
+      sendSubscribeMessage(
+        { openid: "o-1", templateId: "tpl-1", page: "p", data: {} },
+        fn as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: true });
+    expect(tokenCalls()).toBe(2);
+  });
+
+  it("fails on quota/other errors, missing inputs, missing credentials and network errors", async () => {
+    const quota = mockSecFetch([{ errcode: 43101, errmsg: "user refuse" }]);
+    await expect(
+      sendSubscribeMessage(
+        { openid: "o-1", templateId: "tpl-1", page: "p", data: {} },
+        quota.fn as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: false, error: "发送订阅消息失败" });
+
+    const noInput = vi.fn();
+    await expect(
+      sendSubscribeMessage(
+        { openid: "", templateId: "tpl-1", page: "p", data: {} },
+        noInput as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: false, error: "发送订阅消息失败" });
+    await expect(
+      sendSubscribeMessage(
+        { openid: "o-1", templateId: "  ", page: "p", data: {} },
+        noInput as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: false, error: "发送订阅消息失败" });
+    expect(noInput).not.toHaveBeenCalled();
+
+    vi.stubEnv("WECHAT_APP_ID", "");
+    await expect(
+      sendSubscribeMessage(
+        { openid: "o-1", templateId: "tpl-1", page: "p", data: {} },
+        noInput as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: false, error: "发送订阅消息失败" });
+    vi.stubEnv("WECHAT_APP_ID", APP_ID);
+
+    const failing = vi.fn(async () => {
+      throw new Error("network");
+    });
+    await expect(
+      sendSubscribeMessage(
+        { openid: "o-1", templateId: "tpl-1", page: "p", data: {} },
+        failing as unknown as typeof fetch,
+      ),
+    ).resolves.toEqual({ ok: false, error: "发送订阅消息失败" });
   });
 });
