@@ -48,7 +48,7 @@ export type ApiPostDetail = {
   liked: boolean;
   bookmarked: boolean;
   tags: ApiTag[];
-  author: { name: string | null; image: string | null; bio: string | null };
+  author: { id: string; name: string | null; image: string | null; bio: string | null };
 };
 
 export type ApiSite = {
