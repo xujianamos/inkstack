@@ -21,6 +21,9 @@ vi.mock("@/lib/wechat", () => ({ msgSecCheck }));
 const { createComment } = vi.hoisted(() => ({ createComment: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: { comment: { create: createComment } } }));
 
+const { notifyCommentReply } = vi.hoisted(() => ({ notifyCommentReply: vi.fn(async () => {}) }));
+vi.mock("@/lib/notify", () => ({ notifyCommentReply }));
+
 import {
   GET as getCommentsRoute,
   POST as postCommentRoute,
@@ -268,6 +271,7 @@ describe("POST /api/v1/posts/[slug]/comments", () => {
       data: { content: "你好", authorId: "u1", postId: "p1", parentId: undefined },
       include: { author: { select: { name: true, image: true } } },
     });
+    expect(notifyCommentReply).not.toHaveBeenCalled();
   });
 
   it("creates a reply to a top-level comment", async () => {
@@ -283,6 +287,29 @@ describe("POST /api/v1/posts/[slug]/comments", () => {
       data: { content: "回复", authorId: "u1", postId: "p1", parentId: "c1" },
       include: { author: { select: { name: true, image: true } } },
     });
+    expect(notifyCommentReply).toHaveBeenCalledWith({
+      parentId: "c1",
+      replierId: "u1",
+      postId: "p1",
+      slug: "hello",
+      content: "回复",
+    });
+  });
+
+  it("still succeeds when reply notification rejects", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getApiUser.mockResolvedValue(USER);
+    findCommentParent.mockResolvedValue({ id: "c1", postId: "p1", parentId: null, approved: true });
+    createComment.mockResolvedValue({ ...created, content: "回复" });
+    notifyCommentReply.mockRejectedValueOnce(new Error("notify boom"));
+
+    const res = await postCommentRoute(
+      jsonRequest({ content: "回复", parentId: "c1" }),
+      params("hello"),
+    );
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
+    errorSpy.mockRestore();
   });
 
   it("returns 500 when creating the comment fails", async () => {

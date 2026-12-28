@@ -5,6 +5,7 @@ import { findCommentParent, getApprovedComments } from "@/lib/api/comments";
 import { findPublishedPostIdBySlug } from "@/lib/api/interactions";
 import { parsePostSlug } from "@/lib/api/params";
 import { serializeComment, serializeCommentThread } from "@/lib/api/serialize";
+import { notifyCommentReply } from "@/lib/notify";
 import { msgSecCheck } from "@/lib/wechat";
 
 const commentBodySchema = z.object({
@@ -110,6 +111,16 @@ export async function POST(
       data: { content, authorId: user.id, postId, parentId },
       include: { author: { select: { name: true, image: true } } },
     });
+    if (parentId) {
+      void notifyCommentReply({
+        parentId,
+        replierId: user.id,
+        postId,
+        slug: parsed.data,
+        content,
+      }).catch((error) => console.error("Failed to notify comment reply:", error));
+    }
+
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
     return Response.json({
       data: serializeComment(created, { baseUrl, canDelete: true }),
