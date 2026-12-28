@@ -43,6 +43,10 @@ export type ApiPostDetail = {
   updatedAt: string;
   readingTime: number | null;
   viewCount: number;
+  likeCount: number;
+  bookmarkCount: number;
+  liked: boolean;
+  bookmarked: boolean;
   tags: ApiTag[];
   author: { name: string | null; image: string | null; bio: string | null };
 };
@@ -124,7 +128,14 @@ export function serializePostSummary(
 
 export function serializePostDetail(
   post: PostDetailSource,
-  options: { baseUrl: string; viewCount: number },
+  options: {
+    baseUrl: string;
+    viewCount: number;
+    likeCount: number;
+    bookmarkCount: number;
+    liked: boolean;
+    bookmarked: boolean;
+  },
 ): ApiPostDetail {
   return {
     id: post.id,
@@ -138,6 +149,10 @@ export function serializePostDetail(
     updatedAt: post.updatedAt.toISOString(),
     readingTime: post.readingTime,
     viewCount: options.viewCount,
+    likeCount: options.likeCount,
+    bookmarkCount: options.bookmarkCount,
+    liked: options.liked,
+    bookmarked: options.bookmarked,
     tags: mapTags(post.tags),
     author: {
       name: post.author.name,

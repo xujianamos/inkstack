@@ -90,8 +90,11 @@
 | `GET /api/v1/site` | 站点标题、描述、默认封面（图片已归一化） |
 | `GET /api/v1/tags` | 有已发布文章的标签及文章数 |
 | `GET /api/v1/posts?page=&pageSize=&tag=&search=` | 已发布文章列表（分页、标签、搜索） |
-| `GET /api/v1/posts/[slug]` | 已发布文章详情（原始 Markdown 正文，调用后累加浏览量） |
+| `GET /api/v1/posts/[slug]` | 已发布文章详情（原始 Markdown 正文，调用后累加浏览量；含点赞数 / 收藏数及当前用户是否已赞 / 已收藏，Bearer 可选） |
 | `GET /api/v1/images?url=` | 同域图片代理（白名单：Vercel Blob、GitHub 头像） |
+| `POST /api/v1/posts/[slug]/like` | 切换点赞（需 `Authorization: Bearer <token>`），返回 `{ liked, likeCount }` |
+| `POST /api/v1/posts/[slug]/bookmark` | 切换收藏（需 Bearer），返回 `{ bookmarked, bookmarkCount }` |
+| `GET /api/v1/me/bookmarks?page=&pageSize=` | 我的收藏分页列表（需 Bearer，仅返回已发布文章） |
 
 - 接口缓存沿用 `posts` / `site-settings` 缓存标签，后台修改内容后自动失效。
 - 生产环境需配置 `NEXT_PUBLIC_APP_URL=https://<已备案域名>`，接口返回的封面/头像才会被改写为同域代理地址；未配置时保持原始地址返回。

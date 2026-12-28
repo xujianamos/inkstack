@@ -1,8 +1,11 @@
 import { z } from "zod";
 
-export type PostListQuery = {
+export type PaginationQuery = {
   page: number;
   pageSize: number;
+};
+
+export type PostListQuery = PaginationQuery & {
   tag?: string;
   search?: string;
 };
@@ -15,9 +18,9 @@ const intStringSchema = z.string().regex(/^\d+$/);
 const tagSchema = z.string().regex(/^[a-z0-9-]{1,50}$/);
 const searchSchema = z.string().max(100);
 
-export function parsePostListQuery(
+export function parsePaginationQuery(
   params: URLSearchParams,
-): ParseResult<PostListQuery> {
+): ParseResult<PaginationQuery> {
   const rawPage = params.get("page")?.trim() ?? "";
   let page = 1;
   if (rawPage !== "") {
@@ -42,7 +45,16 @@ export function parsePostListQuery(
     }
   }
 
-  const data: PostListQuery = { page, pageSize };
+  return { ok: true, data: { page, pageSize } };
+}
+
+export function parsePostListQuery(
+  params: URLSearchParams,
+): ParseResult<PostListQuery> {
+  const paged = parsePaginationQuery(params);
+  if (!paged.ok) return paged;
+
+  const data: PostListQuery = { ...paged.data };
 
   const rawTag = params.get("tag")?.trim() ?? "";
   if (rawTag !== "") {

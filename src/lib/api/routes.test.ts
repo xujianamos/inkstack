@@ -12,6 +12,14 @@ vi.mock("@/lib/posts", () => ({
   incrementViewCount: vi.fn(async () => {}),
 }));
 
+const { getApiUser } = vi.hoisted(() => ({ getApiUser: vi.fn() }));
+vi.mock("@/lib/api/client-auth", () => ({
+  getApiUser,
+  unauthorizedResponse: () => Response.json({ error: "请先登录" }, { status: 401 }),
+}));
+const { getPostInteractionState } = vi.hoisted(() => ({ getPostInteractionState: vi.fn() }));
+vi.mock("@/lib/api/interactions", () => ({ getPostInteractionState }));
+
 import { GET as getPostDetail } from "@/app/api/v1/posts/[slug]/route";
 import { GET as getPostsRoute } from "@/app/api/v1/posts/route";
 import { GET as getSiteRoute } from "@/app/api/v1/site/route";
@@ -26,6 +34,13 @@ const createdAt = "2026-12-01T00:00:00.000Z";
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", BASE);
+  getApiUser.mockResolvedValue(null);
+  getPostInteractionState.mockResolvedValue({
+    likeCount: 0,
+    bookmarkCount: 0,
+    liked: false,
+    bookmarked: false,
+  });
 });
 
 afterEach(() => {
@@ -173,5 +188,58 @@ describe("GET /api/v1/posts/[slug]", () => {
     expect(res.status).toBe(200);
     await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
     errorSpy.mockRestore();
+  });
+
+  it("returns interaction counts and false flags for guests or invalid tokens", async () => {
+    vi.mocked(getCachedPublishedPostBySlug).mockResolvedValue(detailSource);
+    vi.mocked(getPostViewCount).mockResolvedValue(42);
+    getPostInteractionState.mockResolvedValue({
+      likeCount: 5,
+      bookmarkCount: 2,
+      liked: false,
+      bookmarked: false,
+    });
+
+    const res = await getPostDetail(
+      new Request(`${BASE}/api/v1/posts/hello`, {
+        headers: { authorization: "Bearer invalid" },
+      }),
+      { params: Promise.resolve({ slug: "hello" }) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toMatchObject({
+      likeCount: 5,
+      bookmarkCount: 2,
+      liked: false,
+      bookmarked: false,
+    });
+    expect(getPostInteractionState).toHaveBeenCalledWith("p1", null);
+  });
+
+  it("returns the current user's like and bookmark state", async () => {
+    vi.mocked(getCachedPublishedPostBySlug).mockResolvedValue(detailSource);
+    vi.mocked(getPostViewCount).mockResolvedValue(42);
+    getApiUser.mockResolvedValue({
+      id: "u1",
+      name: "微信用户",
+      image: null,
+      phone: null,
+      role: "USER",
+    });
+    getPostInteractionState.mockResolvedValue({
+      likeCount: 5,
+      bookmarkCount: 2,
+      liked: true,
+      bookmarked: true,
+    });
+
+    const res = await getPostDetail(new Request(`${BASE}/api/v1/posts/hello`), {
+      params: Promise.resolve({ slug: "hello" }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toMatchObject({ liked: true, bookmarked: true });
+    expect(getPostInteractionState).toHaveBeenCalledWith("p1", "u1");
   });
 });
