@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePostListQuery, parsePostSlug } from "./params";
+import { parsePaginationQuery, parsePostListQuery, parsePostSlug } from "./params";
 
 describe("parsePostListQuery", () => {
   it("applies defaults for empty params", () => {
@@ -38,6 +38,30 @@ describe("parsePostListQuery", () => {
   it("enforces the 100-char search limit after trimming", () => {
     expect(parsePostListQuery(new URLSearchParams({ search: "a".repeat(101) })).ok).toBe(false);
     expect(parsePostListQuery(new URLSearchParams({ search: ` ${"a".repeat(100)} ` })).ok).toBe(true);
+  });
+});
+
+describe("parsePaginationQuery", () => {
+  it("applies defaults", () => {
+    expect(parsePaginationQuery(new URLSearchParams())).toEqual({
+      ok: true,
+      data: { page: 1, pageSize: 10 },
+    });
+  });
+
+  it("parses valid values", () => {
+    expect(parsePaginationQuery(new URLSearchParams("page=2&pageSize=20"))).toEqual({
+      ok: true,
+      data: { page: 2, pageSize: 20 },
+    });
+  });
+
+  it.each(["0", "-1", "1.5", "abc"])("rejects invalid page %s", (page) => {
+    expect(parsePaginationQuery(new URLSearchParams({ page })).ok).toBe(false);
+  });
+
+  it.each(["0", "21", "abc"])("rejects invalid pageSize %s", (pageSize) => {
+    expect(parsePaginationQuery(new URLSearchParams({ pageSize })).ok).toBe(false);
   });
 });
 
