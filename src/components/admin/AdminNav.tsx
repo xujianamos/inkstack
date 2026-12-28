@@ -66,6 +66,15 @@ const NAV_GROUPS: AdminNavGroup[] = [
         ),
       },
       {
+        href: "/admin/reports",
+        label: "内容举报",
+        icon: (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden>
+            <path d="M5 21V4h9l-1.5 3.5L14 11H5M5 21h8" />
+          </svg>
+        ),
+      },
+      {
         href: "/admin/tags",
         label: "标签管理",
         icon: (

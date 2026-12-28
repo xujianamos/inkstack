@@ -23,6 +23,8 @@ const ACTION_LABELS: Record<string, string> = {
   "comment.unapprove": "隐藏评论",
   "comment.delete": "删除评论",
   "feedback.delete": "删除反馈",
+  "report.handle": "处理举报",
+  "report.delete": "删除举报",
   "user.create": "创建用户",
   "user.role": "修改角色",
   "user.delete": "删除用户",
@@ -37,6 +39,7 @@ const CATEGORIES = [
   { key: "comment", label: "评论" },
   { key: "user", label: "用户" },
   { key: "settings", label: "设置" },
+  { key: "report", label: "举报" },
 ];
 
 const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {

@@ -33,6 +33,7 @@
 | 站点设置 | `/admin/settings` | 站点标题 / 描述 / 默认封面 / 导航链接 |
 | 操作日志 | `/admin/logs` | 记录登录、内容变更、权限变更等操作，可按类别筛选 |
 | 用户反馈 | `/admin/feedback` | 查看并删除小程序用户反馈 |
+| 内容举报 | `/admin/reports` | 查看举报、标记已处理 / 恢复、删除举报记录 |
 
 ### 权限与安全
 
@@ -105,6 +106,7 @@
 | `GET /api/v1/authors/[id]` | 作者资料与已发布文章数（公开） |
 | `GET /api/v1/authors/[id]/posts?page=&pageSize=` | 作者已发布文章分页列表（公开） |
 | `POST /api/v1/feedback` | 小程序反馈与建议提交（Bearer 可选；body `{ content, contact? }`） |
+| `POST /api/v1/reports` | 举报文章 / 评论（需 Bearer；body `{ targetType, targetId, reason, detail? }`） |
 
 - 接口缓存沿用 `posts` / `site-settings` 缓存标签，后台修改内容后自动失效。
 - 生产环境需配置 `NEXT_PUBLIC_APP_URL=https://<已备案域名>`，接口返回的封面/头像才会被改写为同域代理地址；未配置时保持原始地址返回。
