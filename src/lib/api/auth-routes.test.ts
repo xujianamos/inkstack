@@ -26,11 +26,12 @@ vi.mock("@/lib/audit", () => ({ recordAuditLog: vi.fn(async () => {}) }));
 const { del } = vi.hoisted(() => ({ del: vi.fn(async () => {}) }));
 vi.mock("@vercel/blob", () => ({ del }));
 
-const { exchangeCodeForSession, getPhoneNumber } = vi.hoisted(() => ({
+const { exchangeCodeForSession, getPhoneNumber, msgSecCheck } = vi.hoisted(() => ({
   exchangeCodeForSession: vi.fn(),
   getPhoneNumber: vi.fn(),
+  msgSecCheck: vi.fn(),
 }));
-vi.mock("@/lib/wechat", () => ({ exchangeCodeForSession, getPhoneNumber }));
+vi.mock("@/lib/wechat", () => ({ exchangeCodeForSession, getPhoneNumber, msgSecCheck }));
 
 const { signUserToken } = vi.hoisted(() => ({ signUserToken: vi.fn(async () => "signed-token") }));
 vi.mock("@/lib/api/tokens", () => ({ signUserToken }));
@@ -47,7 +48,7 @@ import { POST as bindPhoneRoute } from "@/app/api/v1/me/phone/route";
 import { recordAuditLog } from "@/lib/audit";
 
 const BASE = "https://blog.example.com";
-const USER = { id: "u1", name: "微信用户", image: null, phone: null, role: "USER" };
+const USER = { id: "u1", name: "微信用户", image: null, phone: null, role: "USER", wechatOpenId: "o-1" };
 
 function jsonRequest(url: string, body: unknown, headers: Record<string, string> = {}) {
   return new Request(url, {
@@ -61,6 +62,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", BASE);
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_test");
+  msgSecCheck.mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {
@@ -189,6 +191,25 @@ describe("PATCH /api/v1/me", () => {
       where: { id: "u1" },
       data: { name: "新昵称" },
     });
+    expect(msgSecCheck).toHaveBeenCalledWith("新昵称", "o-1", 1);
+  });
+
+  it("rejects nicknames that fail content security with 400", async () => {
+    getApiUser.mockResolvedValue(USER);
+    msgSecCheck.mockResolvedValue({ ok: false, rejected: true });
+    const res = await patchMeRoute(jsonRequest(`${BASE}/api/v1/me`, { name: "坏昵称" }));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: "昵称未通过安全检测，请修改后重试" });
+    expect(dbMock.update).not.toHaveBeenCalled();
+  });
+
+  it("returns 502 when the content security service is unavailable", async () => {
+    getApiUser.mockResolvedValue(USER);
+    msgSecCheck.mockResolvedValue({ ok: false, rejected: false });
+    const res = await patchMeRoute(jsonRequest(`${BASE}/api/v1/me`, { name: "新昵称" }));
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toEqual({ error: "内容安全检测失败，请稍后重试" });
+    expect(dbMock.update).not.toHaveBeenCalled();
   });
 });
 

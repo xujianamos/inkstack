@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getApiUser, unauthorizedResponse } from "@/lib/api/client-auth";
 import { serializeUser } from "@/lib/api/serialize";
 import { getBlobTokenOverride, isBlobConfigured, isManagedBlobUrl } from "@/lib/storage";
+import { msgSecCheck } from "@/lib/wechat";
 
 const bodySchema = z.object({
   name: z
@@ -36,6 +37,18 @@ export async function PATCH(request: Request) {
     return Response.json(
       { error: parsed.error.issues[0]?.message ?? "数据验证失败" },
       { status: 400 },
+    );
+  }
+
+  const check = await msgSecCheck(parsed.data.name, user.wechatOpenId ?? "", 1);
+  if (!check.ok) {
+    return Response.json(
+      {
+        error: check.rejected
+          ? "昵称未通过安全检测，请修改后重试"
+          : "内容安全检测失败，请稍后重试",
+      },
+      { status: check.rejected ? 400 : 502 },
     );
   }
 
