@@ -10,6 +10,7 @@ import { auth } from "@/auth";
 import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { gradientCss, isGradientCover } from "@/lib/cover";
 
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
@@ -32,13 +33,16 @@ export async function generateMetadata({ params }: BlogPostPageProps) {
     return {};
   }
 
+  const coverImage =
+    post.coverImage && !isGradientCover(post.coverImage) ? post.coverImage : null;
+
   return {
     title: post.title,
     description: post.excerpt || post.content.substring(0, 160),
     openGraph: {
       title: post.title,
       description: post.excerpt,
-      images: post.coverImage ? [{ url: post.coverImage }] : [],
+      images: coverImage ? [{ url: coverImage }] : [],
       type: "article",
       publishedTime: post.publishedAt?.toISOString(),
       authors: [post.author.name].filter(Boolean),
@@ -47,7 +51,7 @@ export async function generateMetadata({ params }: BlogPostPageProps) {
       card: "summary_large_image",
       title: post.title,
       description: post.excerpt,
-      images: post.coverImage ? [post.coverImage] : [],
+      images: coverImage ? [coverImage] : [],
     },
   };
 }
@@ -186,14 +190,23 @@ function PostHeader({ post }: { post: any }) {
       {/* 封面图 */}
       {post.coverImage && (
         <div className="mt-6 rounded-lg overflow-hidden">
-          <Image
-            src={post.coverImage}
-            alt={post.title}
-            width={1200}
-            height={600}
-            priority // 首屏图片,优先加载
-            className="w-full h-auto"
-          />
+          {gradientCss(post.coverImage) ? (
+            <div
+              aria-label={post.title}
+              role="img"
+              className="w-full h-64 md:h-80"
+              style={{ background: gradientCss(post.coverImage) ?? undefined }}
+            />
+          ) : (
+            <Image
+              src={post.coverImage}
+              alt={post.title}
+              width={1200}
+              height={600}
+              priority // 首屏图片,优先加载
+              className="w-full h-auto"
+            />
+          )}
         </div>
       )}
     </header>

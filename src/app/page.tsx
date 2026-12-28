@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/utils";
 import { cacheLife, cacheTag } from "next/cache";
 import type { Metadata } from "next";
 import { getSiteSettings } from "@/lib/settings";
+import { gradientCss } from "@/lib/cover";
 
 // ==================== 元数据 ====================
 
@@ -91,19 +92,30 @@ function PostCard({
   post: PostListItem;
   priority?: boolean;
 }) {
+  const gradient = gradientCss(post.coverImage);
+
   return (
     <article className="group border rounded-lg overflow-hidden hover:shadow-lg transition-all duration-300">
       {/* 封面图 */}
       {post.coverImage && (
         <Link href={`/blog/${post.slug}`}>
-          <Image
-            src={post.coverImage}
-            alt={post.title}
-            width={400}
-            height={200}
-            loading={priority ? "eager" : "lazy"}
-            className="w-full h-48 object-cover group-hover:scale-105 transition-transform"
-          />
+          {gradient ? (
+            <div
+              aria-label={post.title}
+              role="img"
+              className="w-full h-48 group-hover:scale-105 transition-transform"
+              style={{ background: gradient }}
+            />
+          ) : (
+            <Image
+              src={post.coverImage}
+              alt={post.title}
+              width={400}
+              height={200}
+              loading={priority ? "eager" : "lazy"}
+              className="w-full h-48 object-cover group-hover:scale-105 transition-transform"
+            />
+          )}
         </Link>
       )}
 
