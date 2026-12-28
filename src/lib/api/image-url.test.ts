@@ -72,4 +72,13 @@ describe("normalizeImageUrl", () => {
     expect(normalizeImageUrl(cover, "")).toBe(cover);
     expect(normalizeImageUrl("/images/a.svg", "")).toBe("/images/a.svg");
   });
+
+  it("returns gradient cover strings unchanged", () => {
+    expect(normalizeImageUrl("gradient:#ff7e5f,#feb47b", BASE)).toBe(
+      "gradient:#ff7e5f,#feb47b",
+    );
+    expect(normalizeImageUrl("gradient:#ff7e5f,#feb47b", "")).toBe(
+      "gradient:#ff7e5f,#feb47b",
+    );
+  });
 });

@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { checkAdmin } from "@/lib/admin";
 import { recordAuditLog } from "@/lib/audit";
+import { isValidCoverValue } from "@/lib/cover";
 import { getDefaultCoverImage } from "@/lib/settings";
 import { z } from "zod";
 import slugify from "slugify";
@@ -35,13 +36,12 @@ const postSchema = z.object({
     .trim()
     .max(500, "封面图地址不能超过 500 字符")
     .refine(
-      (value) =>
-        value === "" || value.startsWith("/") || /^https?:\/\//i.test(value),
-      "封面图需为站内路径(以 / 开头)或 http(s) URL",
+      (value) => isValidCoverValue(value),
+      "封面需为渐变配色、站内路径(以 / 开头)或 http(s) URL",
     )
     .optional(),
 
-  tagIds: z.array(z.string()).min(1, "至少选择一个标签"),
+  tagIds: z.array(z.string()),
 
   published: z.boolean().default(false),
 
