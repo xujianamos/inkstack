@@ -44,6 +44,7 @@ model User {
   likes     Like[]
   bookmarks Bookmark[]
   feedbacks Feedback[]
+  reports   Report[] @relation("ReportReporter")
 
   @@map("users")
 }
@@ -263,4 +264,23 @@ model Feedback {
 
   @@index([createdAt])
   @@map("feedbacks")
+}
+
+// 内容举报（小程序文章 / 评论）
+model Report {
+  id         String   @id @default(cuid())
+  reporterId String
+  targetType String
+  targetId   String
+  reason     String
+  detail     String?  @db.Text
+  handled    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  reporter User @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([createdAt])
+  @@index([handled])
+  @@map("reports")
 }
