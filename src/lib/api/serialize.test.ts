@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   serializeComment,
   serializeCommentThread,
+  serializeMyComment,
   serializePostDetail,
   serializePostSummary,
   serializeSite,
@@ -213,5 +214,26 @@ describe("serializeCommentThread", () => {
     const result = serializeCommentThread(thread, { baseUrl: BASE, userId: null });
     expect(result.canDelete).toBe(false);
     expect(result.replies[0].canDelete).toBe(false);
+  });
+});
+
+describe("serializeMyComment", () => {
+  it("serializes dates and keeps parentId and post info", () => {
+    const createdAt = new Date("2026-12-02T00:00:00.000Z");
+    expect(
+      serializeMyComment({
+        id: "c1",
+        content: "你好",
+        createdAt,
+        parentId: "c0",
+        post: { slug: "hello", title: "标题" },
+      }),
+    ).toEqual({
+      id: "c1",
+      content: "你好",
+      createdAt: "2026-12-02T00:00:00.000Z",
+      parentId: "c0",
+      post: { slug: "hello", title: "标题" },
+    });
   });
 });

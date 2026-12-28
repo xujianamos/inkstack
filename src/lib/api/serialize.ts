@@ -271,3 +271,27 @@ export function serializeCommentThread(
     ),
   };
 }
+
+export type ApiMyComment = {
+  id: string;
+  content: string;
+  createdAt: string;
+  parentId: string | null;
+  post: { slug: string; title: string };
+};
+
+export function serializeMyComment(comment: {
+  id: string;
+  content: string;
+  createdAt: Date;
+  parentId: string | null;
+  post: { slug: string; title: string };
+}): ApiMyComment {
+  return {
+    id: comment.id,
+    content: comment.content,
+    createdAt: comment.createdAt.toISOString(),
+    parentId: comment.parentId,
+    post: { slug: comment.post.slug, title: comment.post.title },
+  };
+}
