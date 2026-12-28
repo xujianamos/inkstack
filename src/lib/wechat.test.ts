@@ -4,6 +4,7 @@ import {
   exchangeCodeForSession,
   getAccessToken,
   getPhoneNumber,
+  msgSecCheck,
 } from "./wechat";
 
 const APP_ID = "wxappid";
@@ -156,5 +157,96 @@ describe("getPhoneNumber", () => {
       ok: false,
       error: "未配置微信小程序凭据",
     });
+  });
+});
+
+function mockSecFetch(secResponses: unknown[]) {
+  let tokenCalls = 0;
+  let secCalls = 0;
+  const fn = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/cgi-bin/stable_token")) {
+      tokenCalls += 1;
+      return jsonResponse({ access_token: `token-${tokenCalls}`, expires_in: 7200 });
+    }
+    const body = secResponses[Math.min(secCalls, secResponses.length - 1)];
+    secCalls += 1;
+    return jsonResponse(body);
+  });
+  return { fn, tokenCalls: () => tokenCalls, secCalls: () => secCalls };
+}
+
+describe("msgSecCheck", () => {
+  it("passes safe content and sends the v2 payload with openid", async () => {
+    const { fn } = mockSecFetch([{ errcode: 0, result: { suggest: "pass" } }]);
+    await expect(msgSecCheck("你好", "o-1", 2, fn as unknown as typeof fetch)).resolves.toEqual({
+      ok: true,
+    });
+    const secCall = fn.mock.calls.find(([url]) => String(url).includes("/wxa/msg_sec_check"));
+    expect(secCall).toBeDefined();
+    expect(String(secCall?.[0])).toContain("access_token=token-1");
+    expect(JSON.parse(String((secCall?.[1] as RequestInit | undefined)?.body))).toEqual({
+      content: "你好",
+      version: 2,
+      scene: 2,
+      openid: "o-1",
+    });
+  });
+
+  it.each([
+    ["risky", { errcode: 0, result: { suggest: "risky" } }],
+    ["review", { errcode: 0, result: { suggest: "review" } }],
+    ["87014", { errcode: 87014, errmsg: "risky content" }],
+  ])("rejects %s content", async (_name, response) => {
+    const { fn } = mockSecFetch([response]);
+    await expect(msgSecCheck("bad", "o-1", 2, fn as unknown as typeof fetch)).resolves.toEqual({
+      ok: false,
+      rejected: true,
+    });
+  });
+
+  it("retries once when the access token expired (40001)", async () => {
+    const { fn, tokenCalls } = mockSecFetch([
+      { errcode: 40001, errmsg: "invalid credential" },
+      { errcode: 0, result: { suggest: "pass" } },
+    ]);
+    await expect(msgSecCheck("你好", "o-1", 2, fn as unknown as typeof fetch)).resolves.toEqual({
+      ok: true,
+    });
+    expect(tokenCalls()).toBe(2);
+  });
+
+  it("treats service failures and empty openid as not rejected", async () => {
+    const missingCreds = vi.fn();
+    vi.stubEnv("WECHAT_APP_ID", "");
+    await expect(
+      msgSecCheck("你好", "o-1", 2, missingCreds as unknown as typeof fetch),
+    ).resolves.toEqual({ ok: false, rejected: false });
+    expect(missingCreds).not.toHaveBeenCalled();
+    vi.stubEnv("WECHAT_APP_ID", APP_ID);
+
+    const { fn } = mockSecFetch([{ errcode: 40003, errmsg: "invalid openid" }]);
+    await expect(msgSecCheck("你好", "o-1", 2, fn as unknown as typeof fetch)).resolves.toEqual({
+      ok: false,
+      rejected: false,
+    });
+
+    const noResult = mockSecFetch([{ errcode: 0 }]);
+    await expect(
+      msgSecCheck("你好", "o-1", 2, noResult.fn as unknown as typeof fetch),
+    ).resolves.toEqual({ ok: false, rejected: false });
+
+    const failing = vi.fn(async () => {
+      throw new Error("network");
+    });
+    await expect(
+      msgSecCheck("你好", "o-1", 2, failing as unknown as typeof fetch),
+    ).resolves.toEqual({ ok: false, rejected: false });
+
+    const okToken = mockSecFetch([{ errcode: 0, result: { suggest: "pass" } }]);
+    await expect(
+      msgSecCheck("你好", "", 2, okToken.fn as unknown as typeof fetch),
+    ).resolves.toEqual({ ok: false, rejected: false });
+    expect(okToken.secCalls()).toBe(0);
   });
 });

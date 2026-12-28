@@ -8,7 +8,7 @@ vi.mock("./tokens", () => ({ verifyUserToken }));
 
 import { getApiUser, unauthorizedResponse } from "./client-auth";
 
-const USER = { id: "u1", name: "微信用户", image: null, phone: null, role: "USER" };
+const USER = { id: "u1", name: "微信用户", image: null, phone: null, role: "USER", wechatOpenId: "o-1" };
 
 function req(authorization?: string) {
   return new Request("https://blog.example.com/api/v1/me", {
@@ -35,7 +35,7 @@ describe("getApiUser", () => {
     expect(verifyUserToken).toHaveBeenCalledWith("token-1");
     expect(findUnique).toHaveBeenCalledWith({
       where: { id: "u1" },
-      select: { id: true, name: true, image: true, phone: true, role: true },
+      select: { id: true, name: true, image: true, phone: true, role: true, wechatOpenId: true },
     });
   });
 

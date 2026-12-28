@@ -6,6 +6,12 @@ export type WechatPhoneResult =
   | { ok: true; phone: string }
   | { ok: false; error: string };
 
+export type MsgSecCheckScene = 1 | 2 | 3 | 4;
+
+export type MsgSecCheckResult =
+  | { ok: true }
+  | { ok: false; rejected: boolean };
+
 const WECHAT_API_BASE = "https://api.weixin.qq.com";
 const TOKEN_EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 const DEFAULT_TOKEN_TTL_SECONDS = 7200;
@@ -195,4 +201,67 @@ export async function getPhoneNumber(
     return { ok: false, error: "获取手机号失败，请重试" };
   }
   return { ok: true, phone };
+}
+
+async function requestMsgSecCheck(
+  content: string,
+  openid: string,
+  scene: MsgSecCheckScene,
+  token: string,
+  fetchImpl: typeof fetch,
+): Promise<JsonObject | null> {
+  try {
+    const response = await fetchImpl(
+      `${WECHAT_API_BASE}/wxa/msg_sec_check?access_token=${encodeURIComponent(token)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, version: 2, scene, openid }),
+      },
+    );
+    if (!response.ok) return null;
+    return await readJson(response);
+  } catch {
+    return null;
+  }
+}
+
+export async function msgSecCheck(
+  content: string,
+  openid: string,
+  scene: MsgSecCheckScene,
+  fetchImpl: typeof fetch = fetch,
+): Promise<MsgSecCheckResult> {
+  if (!getCredentials() || openid === "") {
+    return { ok: false, rejected: false };
+  }
+
+  let token = await getAccessToken(fetchImpl);
+  if (!token) return { ok: false, rejected: false };
+
+  let data = await requestMsgSecCheck(content, openid, scene, token, fetchImpl);
+  if (data?.errcode === 40001) {
+    clearAccessTokenCache();
+    token = await getAccessToken(fetchImpl);
+    if (!token) return { ok: false, rejected: false };
+    data = await requestMsgSecCheck(content, openid, scene, token, fetchImpl);
+  }
+
+  if (!data) return { ok: false, rejected: false };
+  const errcode = data.errcode;
+  if (errcode === 87014) return { ok: false, rejected: true };
+  if (typeof errcode === "number" && errcode !== 0) {
+    return { ok: false, rejected: false };
+  }
+
+  const result = data.result;
+  if (!result || typeof result !== "object") {
+    return { ok: false, rejected: false };
+  }
+  const suggest = (result as JsonObject).suggest;
+  if (suggest === "pass") return { ok: true };
+  if (suggest === "risky" || suggest === "review") {
+    return { ok: false, rejected: true };
+  }
+  return { ok: false, rejected: false };
 }

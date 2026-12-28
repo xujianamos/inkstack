@@ -8,6 +8,7 @@ export type AuthenticatedUser = {
   image: string | null;
   phone: string | null;
   role: Role;
+  wechatOpenId: string | null;
 };
 
 export function unauthorizedResponse(): Response {
@@ -29,7 +30,7 @@ export async function getApiUser(
 
   const user = await db.user.findUnique({
     where: { id: verified.userId },
-    select: { id: true, name: true, image: true, phone: true, role: true },
+    select: { id: true, name: true, image: true, phone: true, role: true, wechatOpenId: true },
   });
   return user;
 }
