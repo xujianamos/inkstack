@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getTags } from "@/lib/posts";
 import { PostForm } from "@/components/admin/PostForm";
+import { randomGradientColors } from "@/lib/cover";
 
 export const metadata = {
   title: "新建文章 - 管理后台",
@@ -25,7 +26,7 @@ async function NewPostContent() {
   return (
     <div>
       <h1 className="mb-6 text-2xl font-bold">新建文章</h1>
-      <PostForm tags={tags} />
+      <PostForm tags={tags} defaultGradient={randomGradientColors()} />
     </div>
   );
 }

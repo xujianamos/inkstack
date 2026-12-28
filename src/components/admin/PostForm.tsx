@@ -7,11 +7,13 @@ import { createPost, updatePost } from "@/app/actions/post";
 import { uploadCoverImage } from "@/app/actions/upload";
 import { generateExcerpt } from "@/app/actions/ai";
 import {
+  GRADIENT_PALETTE,
   buildGradientCover,
   gradientCss,
   parseGradientCover,
   randomGradientColors,
 } from "@/lib/cover";
+import type { GradientColors } from "@/lib/cover";
 
 export type PostFormTag = {
   id: string;
@@ -33,16 +35,20 @@ export type PostFormPost = {
 interface PostFormProps {
   tags: PostFormTag[];
   post?: PostFormPost;
+  defaultGradient?: GradientColors;
 }
 
-export function PostForm({ tags, post }: PostFormProps) {
+export function PostForm({ tags, post, defaultGradient }: PostFormProps) {
   const router = useRouter();
 
   const [title, setTitle] = useState(post?.title ?? "");
   const [content, setContent] = useState(post?.content ?? "");
   const [excerpt, setExcerpt] = useState(post?.excerpt ?? "");
   const [initialGradient] = useState(
-    () => parseGradientCover(post?.coverImage ?? "") ?? randomGradientColors(),
+    () =>
+      parseGradientCover(post?.coverImage ?? "") ??
+      defaultGradient ??
+      GRADIENT_PALETTE[0],
   );
   const [gradientColors, setGradientColors] = useState(initialGradient);
   const [coverImage, setCoverImage] = useState(

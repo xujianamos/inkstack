@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getPostById, getTags } from "@/lib/posts";
 import { PostForm } from "@/components/admin/PostForm";
+import { randomGradientColors } from "@/lib/cover";
 
 export const metadata = {
   title: "编辑文章 - 管理后台",
@@ -38,6 +39,7 @@ async function EditPostContent({ params }: EditPostPageProps) {
       <h1 className="mb-6 text-2xl font-bold">编辑文章</h1>
       <PostForm
         tags={tags}
+        defaultGradient={randomGradientColors()}
         post={{
           id: post.id,
           title: post.title,
