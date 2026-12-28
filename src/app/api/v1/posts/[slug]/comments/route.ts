@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getApiUser, unauthorizedResponse } from "@/lib/api/client-auth";
@@ -112,13 +113,15 @@ export async function POST(
       include: { author: { select: { name: true, image: true } } },
     });
     if (parentId) {
-      void notifyCommentReply({
-        parentId,
-        replierId: user.id,
-        postId,
-        slug: parsed.data,
-        content,
-      }).catch((error) => console.error("Failed to notify comment reply:", error));
+      after(async () => {
+        await notifyCommentReply({
+          parentId,
+          replierId: user.id,
+          postId,
+          slug: parsed.data,
+          content,
+        }).catch((error) => console.error("Failed to notify comment reply:", error));
+      });
     }
 
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";

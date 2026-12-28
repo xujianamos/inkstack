@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { after } = vi.hoisted(() => ({ after: vi.fn() }));
+vi.mock("next/server", () => ({ after }));
+
 const { getApiUser } = vi.hoisted(() => ({ getApiUser: vi.fn() }));
 vi.mock("@/lib/api/client-auth", () => ({
   getApiUser,
@@ -47,6 +50,9 @@ function jsonRequest(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  after.mockImplementation(async (cb: () => Promise<void> | void) => {
+    await cb();
+  });
   vi.stubEnv("NEXT_PUBLIC_APP_URL", BASE);
   getApiUser.mockResolvedValue(null);
   findPublishedPostIdBySlug.mockResolvedValue("p1");
@@ -320,5 +326,17 @@ describe("POST /api/v1/posts/[slug]/comments", () => {
     expect(res.status).toBe(500);
     await expect(res.json()).resolves.toEqual({ error: "评论失败，请稍后重试" });
     errorSpy.mockRestore();
+  });
+  it("schedules reply notifications with after()", async () => {
+    getApiUser.mockResolvedValue(USER);
+    findCommentParent.mockResolvedValue({ id: "c1", postId: "p1", parentId: null, approved: true });
+    createComment.mockResolvedValue({ ...created, content: "回复" });
+    const res = await postCommentRoute(
+      jsonRequest({ content: "回复", parentId: "c1" }),
+      params("hello"),
+    );
+    expect(res.status).toBe(200);
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(typeof after.mock.calls[0][0]).toBe("function");
   });
 });
